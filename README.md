@@ -50,6 +50,7 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 | [harness-router](plugins/harness-router/) | Route models by workspace and supervise coding sessions. |
 | [harness-spi](plugins/harness-spi/) | Build and test integrations using the Harness SPI SDK and compatibility tests. |
 | [harness-spi-architect](plugins/harness-spi-architect/) | Map dependencies and migrate code behind tested contracts. |
+| [harness-spi-registry](plugins/harness-spi-registry/) | Inspect contracts, generate typed clients and propose revisions for review. |
 | [helms-design](plugins/helms-design/) | Build or review the main Helms AI website and individual plugin sites. |
 | [mcp-app-developer](plugins/mcp-app-developer/) | Design, build and test MCP Apps with a bundled knowledge base. |
 | [modsmith](plugins/modsmith/) | Research APIs and build Claude Code mods. |
