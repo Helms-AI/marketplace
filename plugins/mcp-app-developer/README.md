@@ -62,7 +62,7 @@ same thing. Each answer names a concept's type, status and staleness, so a
 | `kb_diagnose` | The playbook for a symptom, such as a blank iframe or a click that does nothing. |
 | `kb_example` | A worked example view, by topic, connector or pattern. |
 | `kb_lifecycle` | The MCP App lifecycle in five steps, each with its messages and the concept that explains it. |
-| `lint_app` | The plugin's own checks on a view: bundle size, secrets, `lang` and title, contrast tokens, `no-animation` (the kit's own scanner, `findAnimation` from `@ryanhelms/mcp-kit/apps`) and `skeleton` (the `data-view-skeleton` mark the kit's `ViewSkeleton` draws). It does not call the kit's `checkViewInvariants` tool, resource and CSP rules yet, and says so on every run. |
+| `lint_app` | The plugin's own checks on a view: bundle size, secrets, `lang` and title, contrast tokens, `no-animation` (the kit's own scanner, `findAnimation` from `@helms-ai/mcp-kit/apps`) and `skeleton` (the `data-view-skeleton` mark the kit's `ViewSkeleton` draws). It does not call the kit's `checkViewInvariants` tool, resource and CSP rules yet, and says so on every run. |
 | `kb_check` | The OKF check of the shipped bundle: the verdict first, then one line per issue with its rule id. |
 
 Every concept is also a resource, `okf://mcp-apps/<id>`: the OKF file itself,
@@ -131,7 +131,7 @@ falls back to reading `knowledge/` when the server is not available.
 |---|---|
 | `mcp-app-developer:guide` | answer questions about MCP Apps, ext-apps, AG-UI and CopilotKit hosting |
 | `mcp-app-developer:design` | decide how a rich answer is drawn: text, an MCP App or a native card in your own chat |
-| `mcp-app-developer:build-server` | add MCP App support to a server: UI tools, `ui://` resources and app-only tools, with ext-apps or `@ryanhelms/mcp-kit` |
+| `mcp-app-developer:build-server` | add MCP App support to a server: UI tools, `ui://` resources and app-only tools, with ext-apps or `@helms-ai/mcp-kit` |
 | `mcp-app-developer:build-view` | build the view: one single-file HTML, themed from the host's style variables, loading with a static skeleton and real progress |
 | `mcp-app-developer:host-agui` | host MCP Apps in your own web chat on AG-UI and CopilotKit |
 | `mcp-app-developer:native-ui` | draw a native component in your own chat on the same contract an MCP App uses |
@@ -221,13 +221,13 @@ scripts/okf-check.mjs     the OKF check as a command
 tests/                    node:test suites and fixtures
 ```
 
-The transport is `runStdio` from [`@ryanhelms/mcp-kit`](https://github.com/ryanhelms/mcp-kit),
+The transport is `runStdio` from [`@helms-ai/mcp-kit`](https://github.com/Helms-AI/mcp-kit),
 not a copy of it.
 
 ## Develop
 
 The source lives in the private
-`ryanhelms/mcp-app-developer` repository (plugin at the root, site in `site/`, OKF docs in `docs/`). `@ryanhelms/mcp-kit` comes from
+`ryanhelms/mcp-app-developer` repository (plugin at the root, site in `site/`, OKF docs in `docs/`). `@helms-ai/mcp-kit` and `@helms-ai/okf` come from
 GitHub Packages, so install from the workspace root with a token that has
 `read:packages`:
 

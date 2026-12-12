@@ -49,7 +49,7 @@ for hosting apps.
    (the kit's own scanner) and `skeleton` (the `data-view-skeleton` mark the kit's `ViewSkeleton`
    draws). Every fail is a finding. A `no-animation` fail that comes only from a component
    library's busy spinner or pulse is still a fail: report where it comes from, never as a pass.
-   `lint_app` does not run `@ryanhelms/mcp-kit`'s `checkViewInvariants` tool, resource and CSP
+   `lint_app` does not run `@helms-ai/mcp-kit`'s `checkViewInvariants` tool, resource and CSP
    rules yet, and its report says so: check those by hand (prefix, versioned URI, `outputSchema`,
    app-only tools hidden from the model, marked writes, explicit CSP hosts), and report them as
    your own findings, not as lint results.
@@ -124,7 +124,7 @@ for hosting apps.
 - Source sets the nested `_meta.ui.resourceUri` and never writes the flat `_meta["ui/resourceUri"]`
   by hand. ext-apps 1.7.5's `registerAppTool` mirrors the nested key into the flat one, so the flat
   key in `tools/list` output is not a finding.
-- Registration comes from a published package (`@ryanhelms/mcp-kit` or ext-apps' own server
+- Registration comes from a published package (`@helms-ai/mcp-kit` or ext-apps' own server
   helpers), never from code copied between servers. Nothing reaches a sibling repo by path.
 - Host only: the browser bundle holds one zod, pinned to CopilotKit and AG-UI's version.
 

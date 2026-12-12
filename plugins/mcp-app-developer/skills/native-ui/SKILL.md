@@ -55,8 +55,8 @@ confirmation card, drawn from what the backend stored (`patterns/held-write-conf
 1. **Open the page first.** Run the chat locally and keep a browser tab on it, signed in. Look
    after each visible change. If you cannot see it, say so.
 2. **Take the contract from the server.** Use the tool's `outputSchema`. A server on
-   `@ryanhelms/mcp-kit` also exports the activity content's types and JSON Schema from
-   `@ryanhelms/mcp-kit/apps/contract`, which imports nothing, so the browser gets no zod and no
+   `@helms-ai/mcp-kit` also exports the activity content's types and JSON Schema from
+   `@helms-ai/mcp-kit/apps/contract`, which imports nothing, so the browser gets no zod and no
    server code with it. Record a fixture from the real server's `structuredContent` and scrub it.
 3. **Validate in the browser with the zod CopilotKit and AG-UI already ship.** Keep one zod in the
    browser bundle (`copilotkit/versions`). If that copy is zod 3, use no zod 4 API: `z.looseObject`,

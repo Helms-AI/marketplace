@@ -1,6 +1,6 @@
 ---
 name: build-view
-description: Build an MCP App's view - the single-file HTML a host runs in its sandboxed iframe - on ext-apps App (directly, or through the optional @ryanhelms/mcp-kit view export), with host theming mapped onto your own tokens with fallbacks, a static skeleton while the tool call runs and real progress as pages arrive (never a spinner or any looping animation), empty, failed and cancelled states, paging through app-only tools, model-context updates, "Ask about this" follow-ups, display modes, held writes, teardown and a bundle budget. Use when writing or changing the HTML, React or CSS of an MCP App view. Not for registering tools and resources on the server (build-server) or for native host cards (native-ui).
+description: Build an MCP App's view - the single-file HTML a host runs in its sandboxed iframe - on ext-apps App (directly, or through the optional @helms-ai/mcp-kit view export), with host theming mapped onto your own tokens with fallbacks, a static skeleton while the tool call runs and real progress as pages arrive (never a spinner or any looping animation), empty, failed and cancelled states, paging through app-only tools, model-context updates, "Ask about this" follow-ups, display modes, held writes, teardown and a bundle budget. Use when writing or changing the HTML, React or CSS of an MCP App view. Not for registering tools and resources on the server (build-server) or for native host cards (native-ui).
 allowed-tools: "Read Glob Grep Bash Edit Write ToolSearch mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_search mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_read mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_example mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_recipe mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_diagnose mcp__plugin_mcp-app-developer_mcp-apps-kb__lint_app"
 license: MIT
 metadata:
@@ -51,7 +51,7 @@ tokens that the host's style variables can override, and works inline at narrow 
      embedding page on `localhost` or `127.0.0.1`.
    - Claude Desktop over stdio for a real host.
    - If you cannot see the view, say so. Never report it as seen.
-2. **Start from a template, not from scratch.** On `@ryanhelms/mcp-kit`, copy its
+2. **Start from a template, not from scratch.** On `@helms-ai/mcp-kit`, copy its
    `templates/view/`: a Vite single-file build, a React page on the kit's `view/tokens.css`, tests,
    a size budget and a dev host page. Without the kit, follow `sdk/single-file-build` and
    `techniques/single-file-budget`. Either way it is a convention to copy, not a dependency.
@@ -104,7 +104,7 @@ tokens that the host's style variables can override, and works inline at narrow 
    - `ui/download-file` is in ext-apps 1.7.5 but not in the 2026-01-26 spec. Use it only when
      `hostCapabilities.downloadFile` says the host supports it.
 8. **Theme from the host** (`techniques/host-style-variables`).
-   - Ship your own token CSS as the fallback (on the kit, `@ryanhelms/mcp-kit/view/tokens.css`),
+   - Ship your own token CSS as the fallback (on the kit, `@helms-ai/mcp-kit/view/tokens.css`),
      and copy the host's `styles.variables` onto your token names when the host sends any.
    - `applyDocumentTheme` sets `data-theme` on `<html>`. Scope the dark theme of your tokens under
      `:root[data-theme="dark"]` so the same call switches it.
@@ -147,7 +147,7 @@ tokens that the host's style variables can override, and works inline at narrow 
   fails `no-animation` even when it never shows it: report that failure, do not hide it. A view
   without the kit draws its own skeleton; add the `data-view-skeleton` mark to it, or report
   `skeleton` as a fail you checked by hand.
-- View tests on a fake host. On the kit, `@ryanhelms/mcp-kit/testing/host`: `host.holdResult(input)`,
+- View tests on a fake host. On the kit, `@helms-ai/mcp-kit/testing/host`: `host.holdResult(input)`,
   then `checkPendingSkeleton(root, viewName)` returns `{ ok: true, violations: [] }`, then
   `held.release(result)` shows the content and `held.fail(text)` the failed state. Without the
   kit, a harness on `AppBridge` with a `null` client does the same (`techniques/dev-loop`). Add a
