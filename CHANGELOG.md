@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-12
+
+### Added
+
+- deploy plugin-forge 0.6.0 (#90) (4e7fe2b)
+
 ## [1.44.0] - 2026-12-12
 
 ### Added
