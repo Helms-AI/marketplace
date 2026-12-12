@@ -1,0 +1,20 @@
+{
+  "name": "harness-spi-architect",
+  "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts.",
+  "author": {
+    "name": "ryanhelms"
+  },
+  "repository": "https://github.com/ryanhelms/harness-spi-architect",
+  "homepage": "https://harness-spi-architect.helms.ai",
+  "license": "MIT",
+  "keywords": [
+    "harness-spi",
+    "architecture",
+    "dependency-analysis",
+    "contracts",
+    "providers",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}
