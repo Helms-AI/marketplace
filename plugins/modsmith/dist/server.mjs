@@ -4688,7 +4688,7 @@ function isRef(value) {
 function cloneIssues(issues) {
   return issues.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
 }
-function isRecursive(inst, stack, resolve2) {
+function isRecursive(inst, stack, resolve3) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -4698,7 +4698,7 @@ function isRecursive(inst, stack, resolve2) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer2 = isRecursive(child, stack, resolve2);
+      const answer2 = isRecursive(child, stack, resolve3);
       if (answer2 > result)
         result = answer2;
     }
@@ -4709,7 +4709,7 @@ function isRecursive(inst, stack, resolve2) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve2) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve3) : NONE;
       if (child > answer2)
         answer2 = child;
     }
@@ -4773,7 +4773,7 @@ function isRecursive(inst, stack, resolve2) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve2 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve3 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -30847,7 +30847,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve2.call(this, root, ref);
+      let _sch = resolve3.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -30874,7 +30874,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve2(root, ref) {
+    function resolve3(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -31738,7 +31738,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve2(baseURI, relativeURI, options) {
+    function resolve3(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -32129,7 +32129,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES: SCHEMES2,
       normalize,
-      resolve: resolve2,
+      resolve: resolve3,
       resolveComponent,
       equal,
       serialize,
@@ -35524,7 +35524,7 @@ var readBodyDirect = (request) => {
     request[bodyBufferKey] = buffered;
     return Promise.resolve(buffered);
   }
-  const promise2 = new Promise((resolve2, reject) => {
+  const promise2 = new Promise((resolve3, reject) => {
     const chunks = [];
     let settled = false;
     const finish = (callback) => {
@@ -35542,7 +35542,7 @@ var readBodyDirect = (request) => {
         else if (recovered === void 0) reject(error62 ?? normalizeAbortError(request, incoming));
         else {
           request[bodyBufferKey] = recovered;
-          resolve2(recovered);
+          resolve3(recovered);
         }
       });
       return true;
@@ -35554,7 +35554,7 @@ var readBodyDirect = (request) => {
       finish(() => {
         const buffer = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
         request[bodyBufferKey] = buffer;
-        resolve2(buffer);
+        resolve3(buffer);
       });
     };
     const onError = (error62) => {
@@ -37602,12 +37602,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve2) => {
+    return new Promise((resolve3) => {
       const json3 = serializeMessage(message);
       if (this._stdout.write(json3)) {
-        resolve2();
+        resolve3();
       } else {
-        this._stdout.once("drain", resolve2);
+        this._stdout.once("drain", resolve3);
       }
     });
   }
@@ -45763,7 +45763,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve2) => setTimeout(resolve2, pollInterval));
+        await new Promise((resolve3) => setTimeout(resolve3, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error62) {
@@ -45780,7 +45780,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const earlyReject = (error62) => {
         reject(error62);
       };
@@ -45858,7 +45858,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve2(parseResult.data);
+            resolve3(parseResult.data);
           }
         } catch (error62) {
           reject(error62);
@@ -46120,12 +46120,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve2, interval);
+      const timeoutId = setTimeout(resolve3, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -47265,7 +47265,7 @@ var McpServer = class {
     let task = createTaskResult.task;
     const pollInterval = task.pollInterval ?? 5e3;
     while (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") {
-      await new Promise((resolve2) => setTimeout(resolve2, pollInterval));
+      await new Promise((resolve3) => setTimeout(resolve3, pollInterval));
       const updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask) {
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -50690,7 +50690,7 @@ var VIEW_INVARIANT_RESULT_SCHEMA = {
   }
 };
 
-// node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+// node_modules/@ryanhelms/mcp-kit/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
 init_v4();
 var r = ((Z) => typeof __require < "u" ? __require : typeof Proxy < "u" ? new Proxy(Z, { get: ($, J) => (typeof __require < "u" ? __require : $)[J] }) : Z)(function(Z) {
   if (typeof __require < "u") return __require.apply(this, arguments);
@@ -51495,14 +51495,19 @@ function createCoreServer(parts) {
 
 // src/server/exec.ts
 import { execFile } from "node:child_process";
-var realExec = (cmd, args, options = {}) => new Promise((resolve2) => {
+var realExec = (cmd, args, options = {}) => new Promise((resolve3) => {
   const child = execFile(
     cmd,
     [...args],
-    { cwd: options.cwd, timeout: options.timeoutMs ?? 6e4, maxBuffer: 8 * 1024 * 1024, env: process.env },
+    {
+      cwd: options.cwd,
+      timeout: options.timeoutMs ?? 6e4,
+      maxBuffer: 8 * 1024 * 1024,
+      env: options.env ? { ...process.env, ...options.env } : process.env
+    },
     (error62, stdout, stderr) => {
       const code = error62 ? typeof error62.code === "number" ? error62.code : 127 : 0;
-      resolve2({ code, stdout: String(stdout), stderr: String(stderr) });
+      resolve3({ code, stdout: String(stdout), stderr: String(stderr) });
     }
   );
   if (options.input !== void 0) child.stdin?.end(options.input);
@@ -51510,8 +51515,271 @@ var realExec = (cmd, args, options = {}) => new Promise((resolve2) => {
 
 // src/server/github/auth.ts
 import { chmod, mkdir, readFile as readFile4, writeFile } from "node:fs/promises";
+import { homedir as homedir3 } from "node:os";
+import { dirname, join as join4 } from "node:path";
+
+// src/server/github/spi-secret.ts
+init_v4();
+import { lstatSync, readFileSync as readFileSync2, readdirSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname, join as join3 } from "node:path";
+import { join as join3, resolve } from "node:path";
+var SECRET_PROVIDER_CONTRACT = "secret-provider@0.1";
+var SECRET_PROVIDER_BIND_ENV = "HARNESS_SPI_BIND_SECRET_PROVIDER_V0_1";
+var GITHUB_SECRET_NAMES = ["GITHUB_TOKEN", "GH_TOKEN"];
+var DEFAULT_TIMEOUT_MS = 1e4;
+var execConfigSchema = object({
+  command: string2().min(1),
+  args: array(string2()).optional(),
+  env: record(string2(), string2()).optional(),
+  timeoutMs: number2().finite().positive().optional()
+});
+var descriptorSchema = object({
+  id: string2().min(1),
+  contract: string2().optional(),
+  contractVersion: string2().optional(),
+  enabled: boolean2().optional(),
+  priority: number2().finite().optional(),
+  features: array(string2()).optional(),
+  transport: string2().optional(),
+  exec: execConfigSchema.optional(),
+  transports: object({ exec: execConfigSchema.optional() }).optional()
+});
+var bindingEntrySchema = object({
+  provider: string2().optional(),
+  preferred: array(string2()).optional(),
+  disabled: array(string2()).optional()
+});
+var workspaceBindingsSchema = object({
+  bindings: record(string2(), bindingEntrySchema).optional()
+});
+var userBindingsSchema = object({
+  contracts: record(string2(), bindingEntrySchema).optional()
+});
+var wireResponseSchema = object({
+  ok: boolean2(),
+  result: object({
+    env: record(string2(), string2()).optional()
+  }).optional(),
+  error: object({
+    code: string2().optional(),
+    message: string2().optional()
+  }).optional()
+});
+function resolveSpiHome(env, explicitSpiHome) {
+  if (explicitSpiHome && explicitSpiHome.trim()) {
+    return resolve(explicitSpiHome.trim());
+  }
+  const spiEnv = env["HARNESS_SPI_HOME"]?.trim();
+  if (spiEnv) return resolve(spiEnv);
+  const xdg = env["XDG_CONFIG_HOME"]?.trim();
+  if (xdg) return join3(resolve(xdg), "harness-spi");
+  if (process.platform === "win32" && env["LOCALAPPDATA"]?.trim()) {
+    return join3(resolve(env["LOCALAPPDATA"].trim()), "harness-spi");
+  }
+  const home = resolve(env["HOME"]?.trim() || env["USERPROFILE"]?.trim() || homedir2());
+  return join3(home, ".config", "harness-spi");
+}
+function readJsonWithSchema(filePath, schema) {
+  try {
+    const raw = readFileSync2(filePath, "utf8");
+    const parsed = schema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+function checkDescriptorSecurity(filePath, transport) {
+  if (process.platform === "win32") return true;
+  if (transport && !["exec", "ipc", "hybrid"].includes(transport)) return true;
+  try {
+    const st = lstatSync(filePath);
+    if (st.isSymbolicLink()) return false;
+    if (typeof process.getuid === "function" && st.uid !== process.getuid()) return false;
+    if ((st.mode & 18) !== 0) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+function getExecConfig(descriptor) {
+  return descriptor.exec ?? descriptor.transports?.exec ?? null;
+}
+function listSecretProviders(spiHome) {
+  const dir = join3(spiHome, "contracts", SECRET_PROVIDER_CONTRACT, "providers");
+  let files;
+  try {
+    files = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const name of files) {
+    if (!name.endsWith(".json")) continue;
+    const file2 = join3(dir, name);
+    const desc = readJsonWithSchema(file2, descriptorSchema);
+    if (!desc) continue;
+    if (desc.enabled === false) continue;
+    if (desc.contract && desc.contract !== SECRET_PROVIDER_CONTRACT) continue;
+    if (!checkDescriptorSecurity(file2, desc.transport)) continue;
+    if (desc.features && desc.features.length > 0 && !desc.features.includes("resolve-env")) continue;
+    if (!getExecConfig(desc)) continue;
+    out.push(desc);
+  }
+  out.sort((a, b) => {
+    const pa = a.priority ?? 100;
+    const pb = b.priority ?? 100;
+    if (pb !== pa) return pb - pa;
+    return a.id.localeCompare(b.id);
+  });
+  return out;
+}
+function resolveBindingPlan(env, spiHome, workspaceRoot) {
+  const envBind = env[SECRET_PROVIDER_BIND_ENV]?.trim() ?? "";
+  if (envBind === "disabled" || envBind === "builtin") {
+    return { tier: "env", descriptor: null, reason: `disabled by ${SECRET_PROVIDER_BIND_ENV}=${envBind}` };
+  }
+  const candidates = listSecretProviders(spiHome);
+  if (candidates.length === 0) {
+    return { tier: "none", descriptor: null, reason: "no secret-provider@0.1 providers installed" };
+  }
+  if (envBind) {
+    const hit = candidates.find((c) => c.id === envBind) ?? null;
+    return {
+      tier: "env",
+      descriptor: hit,
+      reason: hit ? "matched env binding" : `bound provider "${envBind}" not found`
+    };
+  }
+  const wsBinding = workspaceRoot ? readJsonWithSchema(join3(resolve(workspaceRoot), ".harness-spi.json"), workspaceBindingsSchema)?.bindings?.[SECRET_PROVIDER_CONTRACT] : void 0;
+  const disabledSet = new Set(wsBinding?.disabled ?? []);
+  if (wsBinding?.provider) {
+    if (wsBinding.provider === "disabled" || wsBinding.provider === "builtin") {
+      return { tier: "workspace", descriptor: null, reason: `disabled by workspace binding (${wsBinding.provider})` };
+    }
+    const hit = candidates.find((c) => c.id === wsBinding.provider && !disabledSet.has(c.id)) ?? null;
+    if (hit) return { tier: "workspace", descriptor: hit, reason: "matched workspace binding" };
+  }
+  if (wsBinding?.preferred) {
+    for (const prefId of wsBinding.preferred) {
+      if (disabledSet.has(prefId)) continue;
+      const hit = candidates.find((c) => c.id === prefId);
+      if (hit) return { tier: "workspace", descriptor: hit, reason: "matched workspace preferred list" };
+    }
+  }
+  const userBinding = readJsonWithSchema(join3(spiHome, "bindings.json"), userBindingsSchema)?.contracts?.[SECRET_PROVIDER_CONTRACT];
+  for (const d2 of userBinding?.disabled ?? []) disabledSet.add(d2);
+  if (userBinding?.provider) {
+    if (userBinding.provider === "disabled" || userBinding.provider === "builtin") {
+      return { tier: "user-binding", descriptor: null, reason: `disabled by user binding (${userBinding.provider})` };
+    }
+    const hit = candidates.find((c) => c.id === userBinding.provider && !disabledSet.has(c.id)) ?? null;
+    if (hit) return { tier: "user-binding", descriptor: hit, reason: "matched user binding" };
+  }
+  const eligible = candidates.find((c) => !disabledSet.has(c.id)) ?? null;
+  if (!eligible) {
+    return { tier: "none", descriptor: null, reason: "all secret-provider@0.1 providers disabled" };
+  }
+  return { tier: "auto-priority", descriptor: eligible, reason: "selected highest-priority provider" };
+}
+function pickGitHubToken(envMap) {
+  if (!envMap) return null;
+  for (const name of GITHUB_SECRET_NAMES) {
+    const val = envMap[name]?.trim();
+    if (val) return val;
+  }
+  return null;
+}
+async function lookupGitHubTokenViaSpi(options) {
+  const workspaceRoot = options.workspaceRoot ?? null;
+  if (options.injectedProvider) {
+    try {
+      const res = await options.injectedProvider.resolveEnv({
+        names: GITHUB_SECRET_NAMES,
+        namespace: null,
+        repoRoot: workspaceRoot
+      });
+      const token = pickGitHubToken(res?.env);
+      if (token) {
+        return { ok: true, token, providerId: options.injectedProvider.id, tier: "injected" };
+      }
+      return { ok: false, providerId: options.injectedProvider.id, tier: "injected", reason: "injected provider returned no GitHub token" };
+    } catch (err) {
+      return {
+        ok: false,
+        providerId: options.injectedProvider.id,
+        tier: "injected",
+        reason: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
+  const spiHome = resolveSpiHome(options.env, options.spiHome);
+  const plan = resolveBindingPlan(options.env, spiHome, workspaceRoot);
+  if (!plan.descriptor) {
+    return { ok: false, providerId: null, tier: plan.tier, reason: plan.reason };
+  }
+  const descriptor = plan.descriptor;
+  const execCfg = getExecConfig(descriptor);
+  if (!execCfg) {
+    return { ok: false, providerId: descriptor.id, tier: plan.tier, reason: "provider missing exec transport" };
+  }
+  const timeoutMs = Math.max(100, execCfg.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const wireRequest = {
+    spi: "0.2",
+    id: `req_${Date.now()}`,
+    contract: SECRET_PROVIDER_CONTRACT,
+    contractVersion: descriptor.contractVersion ?? "0.1.0",
+    op: "resolve-env",
+    params: {
+      names: GITHUB_SECRET_NAMES,
+      namespace: null,
+      repoRoot: workspaceRoot
+    },
+    context: {
+      workspace: workspaceRoot,
+      caller: "ryanhelms/modsmith",
+      deadlineMs: timeoutMs
+    }
+  };
+  const childEnv = {
+    ...options.env,
+    ...execCfg.env ?? {},
+    HARNESS_SPI_VERSION: "0.2"
+  };
+  const out = await options.exec(execCfg.command, execCfg.args ?? [], {
+    timeoutMs,
+    input: `${JSON.stringify(wireRequest)}
+`,
+    env: childEnv
+  });
+  if (out.code !== 0) {
+    return { ok: false, providerId: descriptor.id, tier: plan.tier, reason: `provider exited ${out.code}` };
+  }
+  const lines = out.stdout.trim().split("\n").map((l) => l.trim()).filter(Boolean);
+  const lastLine = lines[lines.length - 1];
+  if (!lastLine) {
+    return { ok: false, providerId: descriptor.id, tier: plan.tier, reason: "provider produced empty stdout" };
+  }
+  try {
+    const parsed = wireResponseSchema.safeParse(JSON.parse(lastLine));
+    if (!parsed.success || !parsed.data.ok) {
+      return {
+        ok: false,
+        providerId: descriptor.id,
+        tier: plan.tier,
+        reason: parsed.success ? parsed.data.error?.message ?? "provider returned ok: false" : "invalid SPI wire response"
+      };
+    }
+    const token = pickGitHubToken(parsed.data.result?.env);
+    if (!token) {
+      return { ok: false, providerId: descriptor.id, tier: plan.tier, reason: "GitHub token not present in provider" };
+    }
+    return { ok: true, token, providerId: descriptor.id, tier: plan.tier };
+  } catch {
+    return { ok: false, providerId: descriptor.id, tier: plan.tier, reason: "provider emitted invalid JSON" };
+  }
+}
+
+// src/server/github/auth.ts
 var MODSMITH_CLIENT_ID = "Ov23lioiA4r6SDhMsJcL";
 var KEYCHAIN_SERVICE = "modsmith-github";
 var GitHubAuth = class {
@@ -51525,7 +51793,7 @@ var GitHubAuth = class {
     return this.#o.platform ?? process.platform;
   }
   get #tokenFile() {
-    return this.#o.tokenFile ?? join3(homedir2(), ".config", "modsmith", "github-token");
+    return this.#o.tokenFile ?? join4(homedir3(), ".config", "modsmith", "github-token");
   }
   get clientId() {
     const fromEnv = this.#o.env["MODSMITH_GITHUB_CLIENT_ID"]?.trim();
@@ -51546,6 +51814,14 @@ var GitHubAuth = class {
       const v2 = this.#o.env[name]?.trim();
       if (v2) return { value: v2, source: "env" };
     }
+    const spi = await lookupGitHubTokenViaSpi({
+      env: this.#o.env,
+      exec: this.#o.exec,
+      spiHome: this.#o.spiHome,
+      workspaceRoot: this.#o.workspaceRoot,
+      injectedProvider: this.#o.secretProvider
+    });
+    if (spi.ok) return { value: spi.token, source: "spi" };
     const gh = await this.#o.exec("gh", ["auth", "token"], { timeoutMs: 5e3 });
     if (gh.code === 0 && gh.stdout.trim()) return { value: gh.stdout.trim(), source: "gh" };
     const saved = await this.#readSaved();
@@ -51654,7 +51930,7 @@ var GitHubAuth = class {
 // src/server/kb/ratings.ts
 var import_yaml2 = __toESM(require_dist(), 1);
 import { readFile as readFile5 } from "node:fs/promises";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 var str2 = (v2) => v2 === void 0 || v2 === null || v2 === "" ? null : String(v2);
 var Ratings = class {
   #cache = /* @__PURE__ */ new Map();
@@ -51664,7 +51940,7 @@ var Ratings = class {
     if (hit) return hit;
     let fm = {};
     try {
-      const text2 = await readFile5(join4(c.root, c.path), "utf8");
+      const text2 = await readFile5(join5(c.root, c.path), "utf8");
       const m2 = text2.match(/^---\r?\n([\s\S]*?)\r?\n---/);
       if (m2) fm = (0, import_yaml2.parse)(m2[1]) ?? {};
     } catch {
@@ -51772,14 +52048,19 @@ No drift: every $ noun, method, event and exported type matches.`, data };
 
 // src/server/tools/auth.ts
 init_v4();
-var SOURCE_TEXT = { env: "the GITHUB_TOKEN or GH_TOKEN environment variable", gh: "the gh CLI", saved: "modsmith's saved sign-in" };
+var SOURCE_TEXT = {
+  env: "the GITHUB_TOKEN or GH_TOKEN environment variable",
+  spi: "a Harness SPI secret-provider@0.1 provider",
+  gh: "the gh CLI",
+  saved: "modsmith's saved sign-in"
+};
 var NO_TOKEN_HINT = "Without a token, repos and files still load (60 GitHub requests an hour), but find_capability's code search does not. A connected GitHub MCP server can do those reads instead.";
 function registerAuth(server, auth) {
   server.registerTool(
     "github_status",
     {
       title: "GitHub sign-in status",
-      description: "Says whether modsmith has a GitHub token, where it came from (environment, gh, or its own saved sign-in) and which account it belongs to. Never shows the token.",
+      description: "Says whether modsmith has a GitHub token, where it came from (environment, Harness SPI secret-provider@0.1, gh, or its own saved sign-in) and which account it belongs to. Never shows the token.",
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
     },
@@ -51863,7 +52144,7 @@ var githubLoginView = viewSpec({
 // src/server/tools/dev.ts
 init_v4();
 import { mkdir as mkdir2, readdir as readdir3, stat as stat4, writeFile as writeFile2 } from "node:fs/promises";
-import { dirname as dirname2, isAbsolute, join as join5, resolve } from "node:path";
+import { dirname as dirname2, isAbsolute, join as join6, resolve as resolve2 } from "node:path";
 
 // src/server/dev/templates.ts
 var TEMPLATE_KINDS = ["command", "pane", "guard", "status"];
@@ -52113,11 +52394,11 @@ function registerDev(server, ctx) {
       if (!isAbsolute(directory)) return refuse(`Give an absolute path; "${directory}" is relative.`);
       const problem = nameProblem(name);
       if (problem) return refuse(`"${name}" is not a usable mod name. ${problem}`);
-      const dir = resolve(directory);
+      const dir = resolve2(directory);
       if (await exists(dir) && (await readdir3(dir)).length > 0) return refuse(`${dir} already has files. Pick a new or empty folder.`);
       const { files } = scaffold(kind, name, description, author);
       for (const [rel, text2] of Object.entries(files)) {
-        const p2 = join5(dir, rel);
+        const p2 = join6(dir, rel);
         await mkdir2(dirname2(p2), { recursive: true });
         await writeFile2(p2, text2);
       }
@@ -52141,8 +52422,8 @@ function registerDev(server, ctx) {
     },
     async ({ directory }) => {
       if (!isAbsolute(directory)) return refuse(`Give an absolute path; "${directory}" is relative.`);
-      const dir = resolve(directory);
-      if (!await exists(join5(dir, ".claude-plugin", "plugin.json"))) return refuse(`${dir} has no .claude-plugin/plugin.json, so it is not a mod folder.`);
+      const dir = resolve2(directory);
+      if (!await exists(join6(dir, ".claude-plugin", "plugin.json"))) return refuse(`${dir} has no .claude-plugin/plugin.json, so it is not a mod folder.`);
       const v2 = await ctx.exec("claude", ["plugin", "validate", "--strict", dir], { timeoutMs: 12e4 });
       if (v2.code === 127 && !v2.stdout) return refuse("The claude CLI was not found on PATH, so the mod cannot be validated here.");
       const lines = [`validate --strict: ${v2.code === 0 ? "passed" : "failed"}`, ...keyLines(`${v2.stdout}
@@ -52171,7 +52452,17 @@ function createServer(options) {
   const exec = options.exec ?? realExec;
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
   const net = new Net({ ...options.fetch ? { fetch: options.fetch } : {}, ...options.minGapMs !== void 0 ? { minGapMs: options.minGapMs } : {}, now: () => now().getTime() });
-  const auth = new GitHubAuth({ env, exec, net, ...options.tokenFile ? { tokenFile: options.tokenFile } : {}, ...options.platform ? { platform: options.platform } : {}, ...options.githubClientId !== void 0 ? { defaultClientId: options.githubClientId } : {} });
+  const auth = new GitHubAuth({
+    env,
+    exec,
+    net,
+    ...options.tokenFile ? { tokenFile: options.tokenFile } : {},
+    ...options.platform ? { platform: options.platform } : {},
+    ...options.githubClientId !== void 0 ? { defaultClientId: options.githubClientId } : {},
+    ...options.spiHome !== void 0 ? { spiHome: options.spiHome } : {},
+    ...options.workspaceRoot !== void 0 ? { workspaceRoot: options.workspaceRoot } : {},
+    ...options.secretProvider !== void 0 ? { secretProvider: options.secretProvider } : {}
+  });
   const github = new GitHub(net, auth);
   const catalog = new Catalog(net, { now: () => now().getTime() });
   let build;
@@ -52184,7 +52475,7 @@ function createServer(options) {
   };
   const types = options.types ?? (async () => loadTypes({ env, build: await claudeBuild() }));
   return createCoreServer({
-    version: true ? "0.2.2" : "dev",
+    version: true ? "0.2.3" : "dev",
     instructions: INSTRUCTIONS,
     kb: createKnowledgeBase([{ origin: "shipped", root: options.knowledgeRoot, indexFile: options.indexFile }]),
     ratings: new Ratings(),
