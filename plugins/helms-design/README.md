@@ -9,7 +9,7 @@ Use the [Helms Design skill](skills/helms-design/SKILL.md) to build a site or re
 
 ## Install
 
-Choose your client and follow the instructions for [Claude Code](../../README.md#claude-code), [Codex](../../README.md#codex) or [Antigravity](../../README.md#antigravity). The package also includes a [Cursor manifest](.cursor-plugin/plugin.json). All clients use the same skill files. The plugin adds no MCP server or background process.
+Choose your client and follow the instructions for [Claude Code](https://github.com/Helms-AI/marketplace#claude-code), [Codex](https://github.com/Helms-AI/marketplace#codex) or [Antigravity](https://github.com/Helms-AI/marketplace#antigravity). Use the [Cursor catalog](https://github.com/Helms-AI/marketplace/blob/main/.cursor-plugin/marketplace.json) to locate the [Cursor manifest](.cursor-plugin/plugin.json). All clients use the same skill files. The plugin adds no MCP server or background process.
 
 ## Standalone skill
 

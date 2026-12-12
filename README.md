@@ -32,7 +32,9 @@ agy plugin install ./plugins/helms-design
 agy plugin list
 ```
 
-For other clients that load Agent Skills, follow the [standalone skill instructions](plugins/helms-design/README.md#standalone-skill).
+### Cursor and other clients
+
+The [Cursor catalog](.cursor-plugin/marketplace.json) lists plugins that ship a Cursor manifest. Use the [Helms Design directory](plugins/helms-design/) as the plugin root when importing a local copy. For clients that load Agent Skills directly, follow the [standalone skill instructions](plugins/helms-design/README.md#standalone-skill).
 
 ## Plugins
 
@@ -41,6 +43,7 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 | Plugin | Purpose |
 | --- | --- |
 | [agent-bus](plugins/agent-bus/) | Connect agents through a local or shared message broker. |
+| [agentflow](plugins/agentflow/) | Connect Claude Code to Agentflow for ticket context, commits, pull requests and reviews. |
 | [crew](plugins/crew/) | Assign role-specific skills to agents based on project context. |
 | [harness-coordinator](plugins/harness-coordinator/) | Track local coding sessions, review requests for input and coordinate agents. |
 | [harness-detection](plugins/harness-detection/) | Discover coding clients and track changes in a local registry. |
@@ -57,6 +60,8 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 ## Publish a plugin
 
 For a skill maintained in this repository, follow [Helms Design](plugins/helms-design/) as an example. Keep the complete skill under `plugins/<name>/skills/<skill-name>/`, add manifests for each supported client, and register the plugin's relative path in [the catalog](.claude-plugin/marketplace.json). Keep the plugin version consistent across its manifests. The marketplace release workflow manages the catalog version separately.
+
+For Cursor support, include `.cursor-plugin/plugin.json` in the published files and register the directory once in [the Cursor catalog](.cursor-plugin/marketplace.json). The two catalogs point to the same files. The [Cursor validator](https://github.com/cursor/plugins/blob/main/scripts/validate-plugins.mjs) checks both catalogs and their plugin manifests.
 
 ### Vendor a plugin built in another repository
 
