@@ -35121,7 +35121,7 @@ var require_dist2 = __commonJS({
 // src/server/index.ts
 import { fileURLToPath } from "node:url";
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-P3EP2GOI.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-P3EP2GOI.js
 import { AsyncLocalStorage } from "async_hooks";
 var store = new AsyncLocalStorage();
 function currentRequestId() {
@@ -35148,7 +35148,7 @@ var log = {
   debug: (message, extra) => emit("debug", message, extra)
 };
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-DNXCGOHE.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-DNXCGOHE.js
 var McpKitError = class extends Error {
   hint;
   constructor(message, hint) {
@@ -37613,7 +37613,7 @@ var StdioServerTransport = class {
   }
 };
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-I6YKDVK7.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-I6YKDVK7.js
 var DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 var CREDENTIAL_HEADERS = Object.freeze([
   "authorization",
@@ -37626,10 +37626,10 @@ async function runStdio(server) {
   await server.connect(transport);
 }
 
-// node_modules/@ryanhelms/okf/dist/kb/knowledge-base.js
+// node_modules/@helms-ai/okf/dist/kb/knowledge-base.js
 import { readFile as readFile2 } from "node:fs/promises";
 
-// node_modules/@ryanhelms/okf/dist/okf/parse.js
+// node_modules/@helms-ai/okf/dist/okf/parse.js
 var import_yaml = __toESM(require_dist(), 1);
 import { createHash } from "node:crypto";
 function kindOf(path) {
@@ -37699,7 +37699,7 @@ function parseFile(path, bytes3) {
   return { ...base, hasFrontmatter: true, frontmatter: value, frontmatterError: null, body, bodyLine };
 }
 
-// node_modules/@ryanhelms/okf/dist/okf/load.js
+// node_modules/@helms-ai/okf/dist/okf/load.js
 import { createHash as createHash2 } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -37753,7 +37753,7 @@ function digestOf(entries) {
   return `sha256:${hash2.digest("hex")}`;
 }
 
-// node_modules/@ryanhelms/okf/dist/okf/markdown.js
+// node_modules/@helms-ai/okf/dist/okf/markdown.js
 import { posix } from "node:path";
 var blank = (s) => s.replace(/[^\n]/g, " ");
 var FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -37856,7 +37856,7 @@ function resolveLink(from, raw) {
   return { kind: "inside", path: resolved === "." ? "" : resolved.replace(/\/+$/, "") };
 }
 
-// node_modules/@ryanhelms/okf/dist/okf/concepts.js
+// node_modules/@helms-ai/okf/dist/okf/concepts.js
 import { posix as posix2 } from "node:path";
 var isMapping = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var text = (v2) => typeof v2 === "string" ? v2 : typeof v2 === "number" || typeof v2 === "boolean" ? String(v2) : null;
@@ -37937,7 +37937,7 @@ function folderDescriptions(bundle, into = /* @__PURE__ */ new Map()) {
   return into;
 }
 
-// node_modules/@ryanhelms/okf/dist/okf/terms.js
+// node_modules/@helms-ai/okf/dist/okf/terms.js
 var STOPWORDS = new Set(
   "a an and are as at be been but by can could did do does for from had has have how i if in into is it its me my no not of on or our so than that the their them then there these they this those to us was we were what when where which who why will with would you your also each only should any all one http https www com org md".split(" ")
 );
@@ -37961,7 +37961,7 @@ function normalizePhrase(text2) {
   return words(text2).filter((w2) => w2.length > 0).join(" ");
 }
 
-// node_modules/@ryanhelms/okf/dist/okf/search.js
+// node_modules/@helms-ai/okf/dist/okf/search.js
 var INDEX_FORMAT = "mcp-apps-kb-index/1";
 var WEIGHTS = { title: 10, id: 6, tags: 6, description: 4, headings: 3, body: 2 };
 var K1 = 1.2;
@@ -38053,7 +38053,7 @@ var SearchEngine = class {
   }
 };
 
-// node_modules/@ryanhelms/okf/dist/okf/library.js
+// node_modules/@helms-ai/okf/dist/okf/library.js
 import { stat as stat2 } from "node:fs/promises";
 import { posix as posix3 } from "node:path";
 function staleness(concept, now = /* @__PURE__ */ new Date()) {
@@ -38237,7 +38237,7 @@ async function openLibrary(layers) {
   return new Library(concepts, descriptions, new SearchEngine(data), index);
 }
 
-// node_modules/@ryanhelms/okf/dist/kb/knowledge-base.js
+// node_modules/@helms-ai/okf/dist/kb/knowledge-base.js
 async function readIndex(file2) {
   let text2;
   try {
@@ -50042,10 +50042,10 @@ function registerCatalog(server, ctx, options = {}) {
   );
 }
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-UDWAGZQA.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-UDWAGZQA.js
 var DETAIL_BUDGET_BYTES = 32 * 1024;
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-FHAZO5TH.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-FHAZO5TH.js
 var BUDGET_BYTES = 8 * 1024;
 var MAX_BUDGET_BYTES = 64 * 1024;
 var MIN_BUDGET_BYTES = 1024;
@@ -50054,7 +50054,7 @@ function clampBudget(limit) {
   return Math.min(MAX_BUDGET_BYTES, Math.max(MIN_BUDGET_BYTES, Math.floor(limit)));
 }
 
-// node_modules/@ryanhelms/okf/dist/kb/answer.js
+// node_modules/@helms-ai/okf/dist/kb/answer.js
 var DETAIL_BUDGET = DETAIL_BUDGET_BYTES;
 var bytes = (s) => Buffer.byteLength(s, "utf8");
 var kb = (n) => `${Math.round(n / 1024)} KB`;
@@ -50362,7 +50362,7 @@ ${warning}` : ""}`, "", "```", header, code, "```"].join("\n"),
   })
 });
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-DMCLHSDD.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-DMCLHSDD.js
 init_v4();
 import { createHash as createHash3 } from "crypto";
 import { readFileSync } from "fs";
@@ -50548,7 +50548,7 @@ function normaliseOutput(schema, label) {
   return { kind: "json", json: c.json, sdk: shim(c.json), validate: jsonCheck(c.json, label) };
 }
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-325HGIP7.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-325HGIP7.js
 var OFF = /^(?:none|initial|inherit|unset|revert|revert-layer)$/i;
 var MAX_SHOWN = 120;
 function clip2(text2) {
@@ -50648,7 +50648,7 @@ function describeAnimation(found, max = 3) {
   return `${shown.join("; ")}${more}`;
 }
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-QJWW3XZA.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-W3K5PCKK.js
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 var VIEW_META_KEY = "ai.helms/view";
 var VIEW_INVARIANT_RULES = [
@@ -50690,7 +50690,7 @@ var VIEW_INVARIANT_RESULT_SCHEMA = {
   }
 };
 
-// node_modules/@ryanhelms/mcp-kit/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
+// node_modules/@helms-ai/mcp-kit/node_modules/@modelcontextprotocol/ext-apps/dist/src/server/index.js
 init_v4();
 var r = ((Z) => typeof __require < "u" ? __require : typeof Proxy < "u" ? new Proxy(Z, { get: ($, J) => (typeof __require < "u" ? __require : $)[J] }) : Z)(function(Z) {
   if (typeof __require < "u") return __require.apply(this, arguments);
@@ -50785,7 +50785,7 @@ function N3(Z, $, J, X, V) {
   return Z.registerResource($, J, { mimeType: p, ...X }, V);
 }
 
-// node_modules/@ryanhelms/mcp-kit/dist/chunk-AWPWEUYD.js
+// node_modules/@helms-ai/mcp-kit/dist/chunk-Y5YFKLEV.js
 var WIRE_LIMIT_CHARS = 32e3;
 function defineView(def) {
   return Object.freeze({ ...def });
@@ -52475,7 +52475,7 @@ function createServer(options) {
   };
   const types = options.types ?? (async () => loadTypes({ env, build: await claudeBuild() }));
   return createCoreServer({
-    version: true ? "0.2.3" : "dev",
+    version: true ? "0.2.4" : "dev",
     instructions: INSTRUCTIONS,
     kb: createKnowledgeBase([{ origin: "shipped", root: options.knowledgeRoot, indexFile: options.indexFile }]),
     ratings: new Ratings(),
