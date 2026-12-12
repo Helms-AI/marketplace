@@ -148,9 +148,15 @@ describe('Local deployment configuration and validation', () => {
   it('renders sync-ryanhelms-deps workflow with direct commitMode default, App token minting, and verify PR fallback', () => {
     const wf = renderLocalSyncDepsWorkflow();
     expect(wf).toContain('COMMIT_MODE: "direct"');
-    expect(wf).toContain("HAS_APP_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}");
-    expect(wf).toContain('uses: actions/create-github-app-token@v3');
-    expect(wf).toContain('client-id: Iv23li2Mun2CoUeFOX45');
+    expect(wf).toContain("HAS_APP_KEY: ${{ (github.repository_owner == 'Helms-AI' && secrets.HELMS_SITE_APP_PRIVATE_KEY != '') || (github.repository_owner == 'ryanhelms' && secrets.APP_PRIVATE_KEY != '') }}");
+    expect(wf).toContain("if: steps.check.outputs.updated == 'true' && env.HAS_APP_KEY == 'true' && github.event.repository.name != ''");
+    expect(wf).toContain('uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3');
+    expect(wf).toContain("client-id: ${{ github.repository_owner == 'Helms-AI' && 'Iv23likTK8TV55XKzwy1' || 'Iv23li2Mun2CoUeFOX45' }}");
+    expect(wf).toContain("private-key: ${{ (github.repository_owner == 'Helms-AI' && secrets.HELMS_SITE_APP_PRIVATE_KEY) || (github.repository_owner == 'ryanhelms' && secrets.APP_PRIVATE_KEY) || '' }}");
+    expect(wf).toContain('owner: ${{ github.repository_owner }}');
+    expect(wf).toContain('repositories: ${{ github.event.repository.name }}');
+    expect(wf).toContain('permission-contents: write');
+    expect(wf).toContain('permission-pull-requests: write');
     expect(wf).toContain('continue-on-error: true');
     expect(wf).toContain("steps.verify.outcome == 'success'");
     expect(wf).toContain("steps.app.outcome == 'success' && steps.app.outputs.token != ''");
@@ -186,5 +192,44 @@ describe('Local deployment configuration and validation', () => {
     }
     expect(cfg).toContain('- "version-update:semver-major"');
     expect(cfg).not.toContain('interval: daily');
+  });
+});
+
+describe('Dependabot registry scope', () => {
+  it('keeps ordinary root updates independent of a nested site', () => {
+    const cfg = renderDependabotConfig({ sitePath: '/site/' });
+    expect(cfg).toContain('directory: /\n    schedule:');
+    expect(cfg).toContain('directory: /site\n    registries:\n      - github-packages');
+    expect(renderDependabotConfig()).toContain('directory: /\n    registries:\n      - github-packages');
+    expect(renderDependabotConfig({ githubPackageDirs: [] })).not.toContain('registries:');
+  });
+
+  it('uses the registry mapping in each package directory during setup', () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dependabot-scope-'));
+    try {
+      const siteDir = path.join(repoRoot, 'site');
+      fs.mkdirSync(siteDir);
+      for (const file of ['deploy.config.json', 'wrangler.jsonc', 'plugin.site.json', 'package.json', '.npmrc', 'index.html']) {
+        fs.copyFileSync(path.join(process.cwd(), file), path.join(siteDir, file));
+      }
+      fs.writeFileSync(path.join(repoRoot, 'package.json'), '{}');
+      fs.writeFileSync(path.join(repoRoot, '.npmrc'), 'registry=https://registry.npmjs.org/\n');
+      fs.mkdirSync(path.join(repoRoot, 'ui'));
+      fs.writeFileSync(path.join(repoRoot, 'ui', 'package.json'), '{}');
+      fs.copyFileSync(path.join(siteDir, '.npmrc'), path.join(repoRoot, 'ui', '.npmrc'));
+      const options = { siteDir, repoRoot, pluginName: 'demo', repository: 'https://github.com/Helms-AI/demo' };
+      const configPath = path.join(repoRoot, '.github', 'dependabot.yml');
+      configureDeploy(options);
+      const cfg = fs.readFileSync(configPath, 'utf8');
+      expect(cfg).toContain('directory: /\n    schedule:');
+      expect(cfg).toContain('directory: /site\n    registries:\n      - github-packages');
+      expect(cfg).toContain('directory: /ui\n    registries:\n      - github-packages');
+
+      fs.copyFileSync(path.join(siteDir, '.npmrc'), path.join(repoRoot, '.npmrc'));
+      configureDeploy(options);
+      expect(fs.readFileSync(configPath, 'utf8')).toContain('directory: /\n    registries:\n      - github-packages');
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
   });
 });
