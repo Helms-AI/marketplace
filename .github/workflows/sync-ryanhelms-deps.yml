@@ -55,7 +55,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          repository: ryanhelms/marketplace
+          repository: Helms-AI/marketplace
           path: _marketplace-tools
           sparse-checkout: scripts/sync-ryanhelms-deps.mjs
 

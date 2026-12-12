@@ -21,10 +21,10 @@ jobs:
           fetch-depth: 0
       - name: No private plugins
         run: |
-          for p in unifi firewalla infra-cli; do
+          for p in unifi firewalla infra-cli helms-ctl helms-ctl-plugin; do
             if [ -e "plugins/$p" ]; then echo "::error::plugins/$p belongs in ryanhelms/marketplace-private"; bad=1; fi
           done
-          exit ${bad:-0}
+          exit "${bad:-0}"
       - name: No lab hosts or addresses
         run: |
           if git grep -nIE '842-massachusetts|bytedesk|192\.168\.[0-9]+\.[0-9]+|adaggroup\.com' -- . ':!.github/workflows/guard.yml'; then

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Helms Design System"
+  short_description: "Design the Helms AI main site and plugin websites"
+  default_prompt: "Use $helms-design to apply the Helms AI design system to this site and verify the result."

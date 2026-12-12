@@ -1,10 +1,10 @@
 {
   "name": "ryanhelms",
   "owner": {
-    "name": "ryanhelms"
+    "name": "Helms AI"
   },
   "metadata": {
-    "description": "Public multi-harness plugins: agent messaging, session coordination, local LLM routing, MCP App development, Claude Code mod development, plugin scaffolding & Cloudflare deployment, and cross-harness rules management.",
+    "description": "Helms AI plugins for agent coordination, routing, MCP Apps, development tools, rules and website design.",
     "version": "1.50.10"
   },
   "plugins": [
@@ -67,6 +67,11 @@
       "name": "harness-spi-architect",
       "source": "./plugins/harness-spi-architect",
       "description": "Map codebases, design trust boundaries and migrate implementations behind tested contracts."
+    },
+    {
+      "name": "helms-design",
+      "source": "./plugins/helms-design",
+      "description": "Build and review Helms AI websites with separate design guides for helms.ai and plugin sites such as Harness SPI."
     }
   ]
 }
