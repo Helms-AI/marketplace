@@ -77,6 +77,8 @@ jobs:
         with:
           client-id: ${{ inputs.app-client-id }}
           private-key: ${{ secrets.app-private-key }}
+          # Both marketplace installations belong to ryanhelms. A caller can belong to Helms-AI.
+          owner: ryanhelms
           repositories: ${{ inputs.marketplace }}
           permission-contents: write
           permission-pull-requests: write
