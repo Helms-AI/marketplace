@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { configureDeploy } from '../scripts/configure-deploy.mjs';
+import { configureDeploy, renderDependabotConfig, renderLocalSyncDepsWorkflow } from '../scripts/configure-deploy.mjs';
 import { setupGithubDeploy } from '../scripts/setup-github-deploy.mjs';
 import { parseDependabotSecretRefs, validateDeployConfig } from '../scripts/validate-deploy-config.mjs';
 
@@ -143,5 +143,48 @@ describe('Local deployment configuration and validation', () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('renders sync-ryanhelms-deps workflow with direct commitMode default, App token minting, and verify PR fallback', () => {
+    const wf = renderLocalSyncDepsWorkflow();
+    expect(wf).toContain('COMMIT_MODE: "direct"');
+    expect(wf).toContain("HAS_APP_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}");
+    expect(wf).toContain('uses: actions/create-github-app-token@v3');
+    expect(wf).toContain('client-id: Iv23li2Mun2CoUeFOX45');
+    expect(wf).toContain('continue-on-error: true');
+    expect(wf).toContain("steps.verify.outcome == 'success'");
+    expect(wf).toContain("steps.app.outcome == 'success' && steps.app.outputs.token != ''");
+    expect(wf).toContain('gh pr create');
+    expect(wf).not.toContain('git add -A');
+    const ifLines = wf.split('\n').filter((l) => /^\s*if:/.test(l));
+    for (const line of ifLines) {
+      expect(line).not.toMatch(/secrets\./);
+    }
+  });
+
+  it('renders dependabot.yml with weekly schedule, PR limit 3, grouped dev toolchain, and ignored major bumps', () => {
+    const cfg = renderDependabotConfig({ sitePath: 'site', hasRootPackageJson: true });
+    expect(cfg).toContain('directory: /');
+    expect(cfg).toContain('directory: /site');
+    expect(cfg).toContain('interval: weekly');
+    expect(cfg).toContain('open-pull-requests-limit: 3');
+    expect(cfg).toContain('ryanhelms-packages:');
+    expect(cfg).toContain('dev-toolchain:');
+    expect(cfg).toContain('dependency-type: "development"');
+    expect(cfg).toContain('- "minor"');
+    expect(cfg).toContain('- "patch"');
+    for (const dep of [
+      'vite',
+      '@vitejs/plugin-react',
+      'vitest',
+      'typescript',
+      'jsdom',
+      '@testing-library/jest-dom',
+      '@types/node',
+    ]) {
+      expect(cfg).toContain(`- dependency-name: "${dep}"`);
+    }
+    expect(cfg).toContain('- "version-update:semver-major"');
+    expect(cfg).not.toContain('interval: daily');
   });
 });
