@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.47.2] - 2026-12-12
+
+### Fixed
+
+- resolve the marketplace app owner for transferred callers (#94) (1de80db)
+
 ## [1.47.1] - 2026-12-12
 
 ### Fixed
