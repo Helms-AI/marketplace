@@ -72,6 +72,11 @@
       "name": "helms-design",
       "source": "./plugins/helms-design",
       "description": "Build and review Helms AI websites with separate design guides for helms.ai and plugin sites such as Harness SPI."
+    },
+    {
+      "name": "agentflow",
+      "source": "./plugins/agentflow",
+      "description": "Agentflow delivery loop: Jira-linked Conventional Commits, ticket context, flow-map previews, PRs, reviews and Confluence from Claude Code."
     }
   ]
 }
