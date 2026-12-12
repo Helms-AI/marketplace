@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-12
+
+### Added
+
+- deploy harness-spi-registry 0.1.0 (#126) (918d4b7)
+
 ## [1.56.0] - 2026-12-12
 
 ### Added
