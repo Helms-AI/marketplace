@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.50.10] - 2026-12-12
+
+### Fixed
+
+- deploy plugin-forge 0.6.3 (#117) (16b5640)
+  Vendors Plugin Forge 0.6.3 from Helms-AI/plugin-forge@8eb7e54 (previously 0.6.2). The marketplace transfer interrupted the automatic vendor workflow. Reproduced the standard output locally using scripts/vendor.mjs, all 18 source tests and strict Claude validation. Verified the shipped scaffold keeps ordinary npm updates enabled and scopes GitHub Packages to each configured project directory.
+
 ## [1.50.9] - 2026-12-12
 
 ### Fixed
