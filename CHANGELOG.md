@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.47.10] - 2026-12-12
+
+### Fixed
+
+- deploy harness-router 0.2.1 (#103) (272f32c)
+
 ## [1.47.9] - 2026-12-12
 
 ### Fixed
