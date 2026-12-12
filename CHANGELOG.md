@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.50.7] - 2026-12-12
+
+### Fixed
+
+- deploy mcp-app-developer 0.1.5 (#114) (25f4ba3)
+  Vendors mcp-app-developer 0.1.5 (was 0.1.4) from ryanhelms/mcp-app-developer@759d118, built, tested and strict-validated by ryanhelms/mcp-app-developer CI (https://github.com/ryanhelms/mcp-app-developer/actions/runs/49025472479).
+
 ## [1.50.6] - 2026-12-12
 
 ### Fixed
