@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-12
+
+### Added
+
+- **helms-design:** add project site and interaction guides (#127) (232be53)
+
 ## [1.57.0] - 2026-12-12
 
 ### Added
