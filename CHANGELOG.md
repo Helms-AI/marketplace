@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.51.1] - 2026-12-12
+
+### Fixed
+
+- preserve plugin versions across marketplace releases (#119) (e537747)
+
 ## [1.51.0] - 2026-12-12
 
 ### Added
