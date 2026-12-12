@@ -26,7 +26,7 @@ router="$(./scripts/ensure-binary.sh)"
 "$router" ui
 ```
 
-The marketplace installation and thin archive download the native binary from the pinned public GitHub release in `ryanhelms/harness-router`. The bundled archive also works offline.
+The marketplace installation and thin archive download the native binary from the pinned public GitHub release in `Helms-AI/harness-router`. The bundled archive also works offline.
 
 For development from source, run `make build` in this directory and set `router="$PWD/bin/harness-router"` to use the CLI that matches the checkout.
 
