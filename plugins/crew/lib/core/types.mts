@@ -279,6 +279,15 @@ export function isDesignMode(value: unknown): value is DesignMode {
   return typeof value === 'string' && (DESIGN_MODES as readonly string[]).includes(value);
 }
 
+export type HelmsComponent = 'ui' | 'tokens' | 'docs';
+
+/** Preserve the package already installed by the project while preferring the organization scope. */
+export function helmsPackage(dependencies: WorkspaceSnapshot['dependencies'], component: HelmsComponent): string {
+  const preferred = `@helms-ai/${component}`;
+  const legacy = `@ryanhelms/${component}`;
+  return dependencies.includes(legacy) && !dependencies.includes(preferred) ? legacy : preferred;
+}
+
 export function createEmptyWorkspaceSnapshot(repoName = 'workspace'): WorkspaceSnapshot {
   return {
     repoName,

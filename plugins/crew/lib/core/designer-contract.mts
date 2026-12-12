@@ -4,6 +4,7 @@
 import { scanTextForLeaks, scrubSecrets } from './pipeline.mts';
 import { inferDesignMode } from './signals.mts';
 import {
+  helmsPackage,
   isDesignMode,
   type CompiledRolePolicy,
   type DesignConflictResolution,
@@ -61,7 +62,7 @@ export const DESIGNER_OUTPUT_JSON_SCHEMA: Readonly<Record<string, unknown>> = {
 };
 
 const SHARED_FLOOR_INVARIANTS: readonly string[] = [
-  'Token-only CSS past :root / @ryanhelms/tokens (no literal hex/rgb or font-family in component stylesheets).',
+  'Token-only CSS past :root / @helms-ai/tokens (no literal hex/rgb or font-family in component stylesheets).',
   'Never transition: all; never animate width, height, top, or left (animate transform/opacity only).',
   'overflow-x: clip on both html and body (never hidden or 100vw).',
   'Instant :focus-visible outline on every interactive element using var(--focus-ring).',
@@ -80,20 +81,20 @@ export function resolveDesignConflictStrategy(
 
   if (mode === 'helms-console') {
     const lockedParts = [
-      workspace.hasHelmsTokens ? '@ryanhelms/tokens' : null,
-      workspace.hasHelmsUi ? '@ryanhelms/ui' : null,
-      workspace.hasHelmsDocs ? '@ryanhelms/docs' : null,
+      workspace.hasHelmsTokens ? helmsPackage(workspace.dependencies, 'tokens') : null,
+      workspace.hasHelmsUi ? helmsPackage(workspace.dependencies, 'ui') : null,
+      workspace.hasHelmsDocs ? helmsPackage(workspace.dependencies, 'docs') : null,
       workspace.hasDesignMd ? 'DESIGN.md' : null,
     ].filter((x): x is string => x !== null);
 
     return {
       strategyId: 'helms-system-first',
       mode,
-      lockedSystem: lockedParts.length > 0 ? lockedParts.join(' + ') : '@ryanhelms/tokens + @ryanhelms/ui',
+      lockedSystem: lockedParts.length > 0 ? lockedParts.join(' + ') : '@helms-ai/tokens + @helms-ai/ui',
       preservedFloorRules: SHARED_FLOOR_INVARIANTS,
       explicitWaivers: [
         'Hallmark Theme Dealer bypassed: locked Helms dark-first data-theme token system governs palette and typography.',
-        'Hallmark Floor #9 (eyebrow ban) waived where @ryanhelms/ui atoms/Eyebrow or PluginSiteTemplate chrome is part of the locked system.',
+        `Hallmark Floor #9 (eyebrow ban) waived where ${helmsPackage(workspace.dependencies, 'ui')} atoms/Eyebrow or PluginSiteTemplate chrome is part of the locked system.`,
       ],
       activeSkillChain: ['mobbin-mcp', 'helms-console-ui', 'frontend-design', 'hallmark-floor'],
     };
@@ -140,7 +141,7 @@ export function buildDesignerBrief(input: {
     'You are executing the Crew `designer` role inside a delegated Claude Opus session.',
     `Strategy: ${conflictResolution.strategyId} (mode=${conflictResolution.mode}, permissionMode=${permissionMode}).`,
     conflictResolution.lockedSystem
-      ? `Locked design system: ${conflictResolution.lockedSystem}. Reuse existing @ryanhelms/ui atomic primitives first before proposing new components.`
+      ? `Locked design system: ${conflictResolution.lockedSystem}. Reuse existing ${helmsPackage(input.workspace.dependencies, 'ui')} atomic primitives first before proposing new components.`
       : 'No locked design system detected: apply Hallmark v2.0.0 (Pre-flight, Shape, Theme Direction, Picks block, 16-rule Floor) and frontend-design two-pass craft.',
     'If Mobbin MCP tools (mcp__mobbin__*) are available and authenticated, research real-world reference patterns first; if unavailable or offline, note that in caveats and proceed cleanly.',
     'Organize all UI proposals strictly by Atomic Design (atoms, molecules, organisms, templates, pages) with zero presentational coupling to transport/bus/runtime state.',

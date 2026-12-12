@@ -21,7 +21,7 @@ import { probeWorkspaceWithSpi } from './repo-probe.mts';
 import { createRuntimeDlpSanitizerPort, createSpiClientContainer } from './spi-port.mts';
 
 const SERVER_NAME = 'crew';
-const SERVER_VERSION = '0.2.1';
+const SERVER_VERSION = '0.2.2';
 const PROTOCOL_VERSION = '2024-11-05';
 
 interface JsonRpcRequest {
@@ -81,7 +81,7 @@ const TOOL_DEFINITIONS = [
   {
     name: 'crew_delegate_designer',
     description:
-      'Delegate visual/UI design to an isolated Claude Opus session (Mobbin MCP + frontend-design + Hallmark + @ryanhelms/tokens/ui) and return a schema-validated DesignerOutputEnvelope JSON.',
+      'Delegate visual/UI design to an isolated Claude Opus session (Mobbin MCP + frontend-design + Hallmark + @helms-ai/tokens/ui) and return a schema-validated DesignerOutputEnvelope JSON.',
     inputSchema: {
       type: 'object',
       required: ['prompt'],

@@ -74,7 +74,7 @@ export const CREW_NATIVE_RULES: readonly RuleDocument[] = [
     directives: [
       'Structure custom UI trees strictly into atoms -> molecules -> organisms -> templates -> pages.',
       'Keep atoms and molecules pure and presentational; connect state facades, routers, and external adapters only at page/container boundaries.',
-      'Reuse shared primitives from @ryanhelms/ui and tokens from @ryanhelms/tokens before adding local components; promote reusable primitives upstream rather than duplicating them.',
+      'Reuse shared primitives from @helms-ai/ui and tokens from @helms-ai/tokens before adding local components; promote reusable primitives upstream rather than duplicating them.',
     ],
   },
   {
@@ -82,7 +82,7 @@ export const CREW_NATIVE_RULES: readonly RuleDocument[] = [
     relPath: 'workflows/designer-opus-delegation.md',
     title: 'Claude Opus Designer Delegation Contract',
     description:
-      'Always delegate UI/visual design tasks to a guarded Claude Opus session combining Mobbin MCP, frontend-design, Hallmark, and @ryanhelms/tokens/ui rules.',
+      'Always delegate UI/visual design tasks to a guarded Claude Opus session combining Mobbin MCP, frontend-design, Hallmark, and @helms-ai/tokens/ui rules.',
     source: 'crew-core',
     mode: 'on-demand',
     priority: 18,
@@ -93,7 +93,7 @@ export const CREW_NATIVE_RULES: readonly RuleDocument[] = [
     directives: [
       'Always delegate UI design work via agent-invocation@0.1 (or Claude Code --model opus CLI fallback; fail-closed if unavailable and never pass --bare).',
       'Default to spec-only --permission-mode plan with strict --json-schema output (DesignerOutputEnvelope), --effort high, --max-budget-usd 2.00, --no-session-persistence, and CREW_OPUS_DELEGATE=1 recursion guard.',
-      'In Helms System Mode (@ryanhelms/tokens, @ryanhelms/ui, or DESIGN.md present), honor the locked design system while retaining Hallmark accessibility/layout Floor invariants; in Bespoke Mode, execute full Hallmark v2.0.0 + frontend-design + sloplint.mjs --render.',
+      'In Helms System Mode (@helms-ai/tokens, @helms-ai/ui, or DESIGN.md present), honor the locked design system while retaining Hallmark accessibility/layout Floor invariants; in Bespoke Mode, execute full Hallmark v2.0.0 + frontend-design + sloplint.mjs --render.',
       'Scrub secrets and personal paths via dlp-sanitizer@0.1 before sending prompts and before returning structured design outputs to the caller.',
     ],
   },

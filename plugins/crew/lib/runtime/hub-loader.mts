@@ -146,7 +146,7 @@ function inferRolesAndTags(relPath: string, text: string): InferredRuleRolesAndT
     tags.add('security');
     tags.add('secrets');
   }
-  if (/helms-console-ui|@ryanhelms\/tokens|@ryanhelms\/ui|accessibility|css/.test(combined)) {
+  if (/helms-console-ui|@(?:helms-ai|ryanhelms)\/tokens|@(?:helms-ai|ryanhelms)\/ui|accessibility|css/.test(combined)) {
     roles.add('designer');
     roles.add('architect');
     roles.add('coder');

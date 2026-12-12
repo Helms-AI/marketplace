@@ -16,7 +16,7 @@ Use `crew-coder` when implementing approved plans, writing modules, building Ato
    - Keep plugin roots zero-runtime-dependency (`node >= 22.18` standard library only).
 3. **Pattern & Atomic Design Discipline:**
    - Preserve GoF/EIP collaborators and fixed registries rather than growing ad-hoc monoliths.
-   - Consume `@ryanhelms/tokens` and `@ryanhelms/ui` primitives first; organize any repo-local UI strictly under `atoms/`, `molecules/`, `organisms/`, `templates/`, and `pages/` without coupling atoms/molecules to runtime/bus state.
+   - Consume `@helms-ai/tokens` and `@helms-ai/ui` primitives first; organize any repo-local UI strictly under `atoms/`, `molecules/`, `organisms/`, `templates/`, and `pages/` without coupling atoms/molecules to runtime/bus state.
    - Honor any `DesignerOutputEnvelope` produced by `crew-designer` (token names, wireframe, accessibility floor, waivers).
 4. **Testing & Isolation:**
    - Write root Node tests as `test/*.test.mts` (`node --test`) and Vite/jsdom site tests strictly as `site/src/**/*.spec.ts(x)` so `claude plugin test` stays isolated.
