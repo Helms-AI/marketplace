@@ -43,6 +43,7 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 | Plugin | Purpose |
 | --- | --- |
 | [agent-bus](plugins/agent-bus/) | Connect agents through a local or shared message broker. |
+| [agentflow](plugins/agentflow/) | Connect Claude Code to Agentflow for ticket context, commits, pull requests and reviews. |
 | [crew](plugins/crew/) | Assign role-specific skills to agents based on project context. |
 | [harness-coordinator](plugins/harness-coordinator/) | Track local coding sessions, review requests for input and coordinate agents. |
 | [harness-detection](plugins/harness-detection/) | Discover coding clients and track changes in a local registry. |
