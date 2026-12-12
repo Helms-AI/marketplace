@@ -1,12 +1,12 @@
 {
   "name": "northstar",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Autonomous tri-agent (Antigravity, Claude Code, Codex) roadmap and trajectory system backed by GitHub Wikis, Issues, Discussions, Milestones, and Projects v2.",
   "author": {
     "name": "ryanhelms",
-    "url": "https://github.com/ryanhelms/northstar"
+    "url": "https://github.com/Helms-AI/northstar"
   },
-  "repository": "https://github.com/ryanhelms/northstar",
+  "repository": "https://github.com/Helms-AI/northstar",
   "license": "MIT",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",

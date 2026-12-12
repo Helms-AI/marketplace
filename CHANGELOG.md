@@ -7,6 +7,40 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.47.10] - 2026-12-12
+
+### Fixed
+
+- deploy harness-router 0.2.1 (#103) (272f32c)
+
+## [1.47.9] - 2026-12-12
+
+### Fixed
+
+- deploy northstar 0.4.1 (#101) (a84ba41)
+  Vendors northstar 0.4.1 (was 0.4.0) from Helms-AI/northstar@dba73e3, built, tested and strict-validated by Helms-AI/northstar CI (https://github.com/Helms-AI/northstar/actions/runs/49019360595).
+
+## [1.47.8] - 2026-12-12
+
+### Fixed
+
+- deploy harness-coordinator 0.2.1 (#99) (61c3447)
+  Vendors harness-coordinator 0.2.1 (was 0.2.0) from Helms-AI/harness-coordinator@b7bbcb3, built, tested and strict-validated by Helms-AI/harness-coordinator CI (https://github.com/Helms-AI/harness-coordinator/actions/runs/49019341521).
+
+## [1.47.7] - 2026-12-12
+
+### Fixed
+
+- deploy crew 0.2.1 (#98) (f1633c2)
+  Vendors crew 0.2.1 (was 0.2.0) from Helms-AI/crew@c52b18f, built, tested and strict-validated by Helms-AI/crew CI (https://github.com/Helms-AI/crew/actions/runs/49019409119).
+
+## [1.47.6] - 2026-12-12
+
+### Fixed
+
+- deploy harness-detection 0.3.2 (#97) (7ed07a8)
+  Vendors harness-detection 0.3.2 (was 0.3.1) from Helms-AI/harness-detection@2eb0e4e, built, tested and strict-validated by Helms-AI/harness-detection CI (https://github.com/Helms-AI/harness-detection/actions/runs/49019418712).
+
 ## [1.47.5] - 2026-12-12
 
 ### Fixed

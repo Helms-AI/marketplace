@@ -6,11 +6,11 @@ From the repository root run `make dist` using Go 1.23+ and Python 3.9+. The rel
 
 ## Thin release wrapper
 
-The marketplace plugin and the thin archive both use the versioned GitHub release in `vendor/release-url.txt`. For this private repository, sign in with GitHub CLI using an account with read access. The bootstrap downloads one executable and verifies its SHA-256 before caching it. It runs the executable's version command to verify it can start on the host and rechecks the digest before each reuse. Installation requires no Go toolchain.
+The marketplace plugin and the thin archive both use the versioned GitHub release in `vendor/release-url.txt`. The pinned binaries are available from the public Helms-AI repository. The bootstrap downloads one executable and verifies its SHA-256 before caching it. It runs the executable's version command to verify it can start on the host and rechecks the digest before each reuse. Installation requires no Go toolchain.
 
 To publish a new version:
 
-1. Set the version in `package.json`, `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`. Point `vendor/release-url.txt` at `https://github.com/ryanhelms/harness-router/releases/download/v<version>`.
+1. Set the version in `package.json`, `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`. Point `vendor/release-url.txt` at `https://github.com/Helms-AI/harness-router/releases/download/v<version>`.
 2. Run `make dist` with the Go toolchain named in `go.mod`. Commit the URL, the regenerated `vendor/checksums.json` and the regenerated `.mcp.json` together. The MCP manifest embeds the platform pins and the stdio launcher from `scripts/mcp-launch.cjs` so that both harnesses can launch in the project directory.
 3. Change nothing under `adapters`, `assets`, `cmd`, `internal`, `references`, `scripts` or `skills`, or in `bundle.go`, `go.mod`, `go.sum` or `package.json`, before tagging. These files feed the binaries and the pins.
 4. Push a `v<version>` tag on that commit. The release workflow rebuilds, fails if its pins differ from the committed ones, and publishes the six binaries, `checksums.json` and both archives.
