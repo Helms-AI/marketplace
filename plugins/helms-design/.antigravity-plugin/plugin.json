@@ -1,0 +1,14 @@
+{
+  "name": "helms-design",
+  "displayName": "Helms Design",
+  "logo": "assets/icon.svg",
+  "version": "1.0.0",
+  "description": "Build and review Helms AI websites with separate design guides for helms.ai and plugin sites such as Harness SPI.",
+  "author": "Helms AI",
+  "repository": "https://github.com/Helms-AI/marketplace",
+  "homepage": "https://helms.ai",
+  "suggestedPrompts": [
+    "Review this helms.ai page against the main site design guide.",
+    "Use the Harness SPI plugin site as a reference for this plugin homepage."
+  ]
+}

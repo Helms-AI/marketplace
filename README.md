@@ -1,84 +1,112 @@
-# marketplace
+# Helms AI plugin marketplace
 
-A public Claude Code plugin marketplace.
+[Helms-AI/marketplace](https://github.com/Helms-AI/marketplace) hosts the public Helms AI plugins. The [catalog](.claude-plugin/marketplace.json) keeps the name `ryanhelms` so existing plugin identifiers still work. Use `Helms-AI/marketplace` to add the repository and `@ryanhelms` to select a plugin.
+
+## Install Helms Design
+
+[Helms Design](plugins/helms-design/) includes one skill with separate guides for the main [Helms AI website](https://helms.ai) and plugin sites such as Harness SPI. Choose one installation method per client. If the client already has the marketplace configured, skip the add step and refresh its catalog.
+
+### Claude Code
+
+```bash
+claude plugin marketplace add Helms-AI/marketplace
+claude plugin install helms-design@ryanhelms
+```
+
+### Codex
+
+```bash
+codex plugin marketplace add Helms-AI/marketplace
+codex plugin add helms-design@ryanhelms
+```
+
+### Antigravity
+
+Use the [Antigravity CLI](https://antigravity.google/docs/build-plugins/) to install the plugin directory from a local checkout.
+
+```bash
+git clone https://github.com/Helms-AI/marketplace.git
+cd marketplace
+agy plugin validate ./plugins/helms-design
+agy plugin install ./plugins/helms-design
+agy plugin list
+```
+
+For other clients that load Agent Skills, follow the [standalone skill instructions](plugins/helms-design/README.md#standalone-skill).
 
 ## Plugins
 
-- **agent-bus**: transport-only multi-agent communication bus powered by a single-binary Go runtime and embedded NATS JetStream + TLS (or external team broker), with rooms, versioned protocols, and multi-harness onboarding (Claude Code, Codex, Antigravity). Source: [ryanhelms/agent-bus](https://github.com/ryanhelms/agent-bus). Tested in its own CI and vendored here as a thin launcher that downloads and verifies its signed binary.
-- **harness-coordinator**: a live board and coordinator for local agent sessions (Claude Code, Codex, Aider and others), with terminal mirroring, notifications, signed cross-session hands and agent-bus briefs. Source: [ryanhelms/harness-coordinator](https://github.com/ryanhelms/harness-coordinator). Tested in its own CI and vendored here.
-- **harness-router**: a local Go LLM routing gateway for coding harnesses, with protocol adapters, a live observability dashboard and a setup and calibration skill. Source: [ryanhelms/harness-router](https://github.com/ryanhelms/harness-router). Vendored here as a thin wrapper that downloads its checksum-pinned binary from the matching release.
-- **mcp-app-developer**: build MCP Apps, with ten skills, an OKF 0.2 knowledge bundle (89 concepts) on the MCP Apps extension, ext-apps, AG-UI and CopilotKit, and an MCP server with MCP App views. Built in CI from a private authoring repo and vendored here.
-- **modsmith**: build Claude Code mods, with source-tiered API/community knowledge, live search of claudemod.com and GitHub, attributed code reuse, and MCP App views. Source: [ryanhelms/modsmith](https://github.com/ryanhelms/modsmith). Built in CI and vendored here.
-- **plugin-forge**: end-to-end plugin development and deployment toolkit — scaffolds multi-harness plugins (Claude Code, Codex, Antigravity), adds versioned React + Vite Cloudflare static websites built on `@ryanhelms/tokens` and `@ryanhelms/ui`, syncs shared rules from [ryanhelms/plugin-rulebook-hub](https://github.com/ryanhelms/plugin-rulebook-hub), bumps versions in lockstep, audits readiness, and wires automated marketplace + Cloudflare deploys on push to `main`. Source: [ryanhelms/plugin-forge](https://github.com/ryanhelms/plugin-forge). Tested in its own CI and vendored here.
-- **rulebook**: canonical cross-harness rules manager for Claude Code, OpenAI Codex, and Google Antigravity, with project and global installations, optional centralized hub repositories, six management skills, bundled per-provider rules and plugin reference docs, and a zero-dependency stdio MCP server. Source: [ryanhelms/rulebook](https://github.com/ryanhelms/rulebook). Tested in its own CI and vendored here.
+Each plugin directory contains its client manifests and setup instructions. Client support varies by plugin.
 
-## Install
+| Plugin | Purpose |
+| --- | --- |
+| [agent-bus](plugins/agent-bus/) | Connect agents through a local or shared message broker. |
+| [crew](plugins/crew/) | Assign role-specific skills to agents based on project context. |
+| [harness-coordinator](plugins/harness-coordinator/) | Track local coding sessions, review requests for input and coordinate agents. |
+| [harness-detection](plugins/harness-detection/) | Discover coding clients and track changes in a local registry. |
+| [harness-router](plugins/harness-router/) | Route models by workspace and supervise coding sessions. |
+| [harness-spi](plugins/harness-spi/) | Build and test integrations using the Harness SPI SDK and compatibility tests. |
+| [harness-spi-architect](plugins/harness-spi-architect/) | Map dependencies and migrate code behind tested contracts. |
+| [helms-design](plugins/helms-design/) | Build or review the main Helms AI website and individual plugin sites. |
+| [mcp-app-developer](plugins/mcp-app-developer/) | Design, build and test MCP Apps with a bundled knowledge base. |
+| [modsmith](plugins/modsmith/) | Research APIs and build Claude Code mods. |
+| [northstar](plugins/northstar/) | Coordinate a roadmap across coding agents and GitHub projects. |
+| [plugin-forge](plugins/plugin-forge/) | Scaffold plugins, build their websites and automate releases. |
+| [rulebook](plugins/rulebook/) | Manage shared agent rules and policies across clients. |
 
-```bash
-claude plugin marketplace add ryanhelms/marketplace
-```
+## Publish a plugin
 
-```bash
-claude plugin install modsmith@ryanhelms
-```
+For a skill maintained in this repository, follow [Helms Design](plugins/helms-design/) as an example. Keep the complete skill under `plugins/<name>/skills/<skill-name>/`, add manifests for each supported client, and register the plugin's relative path in [the catalog](.claude-plugin/marketplace.json). Keep the plugin version consistent across its manifests. The marketplace release workflow manages the catalog version separately.
 
-Use the same form for any plugin above. Restart Claude Code afterwards. Vendored plugins carry no version in `plugin.json`, so `claude plugin update <plugin>@ryanhelms` follows new commits.
+### Vendor a plugin built in another repository
 
-## Vendoring a plugin built in CI
+The plugin repository builds and tests its own release. The shared workflow copies the selected output into `plugins/<name>/` and opens a marketplace pull request.
 
-A plugin repo builds and tests the plugin in its own CI, and this repo's shared workflow copies the result here. Build output is never committed in the plugin's repo; it lands only in `plugins/<name>/` here.
-
-1. Add `vendor.json` next to the plugin's `.claude-plugin/`:
+1. Add `vendor.json` next to the plugin's `.claude-plugin/` directory. Include only paths that the build produces and the plugin needs. Include each supported client's manifest directory in the output.
 
    ```json
    {
      "build": "npm run build",
      "test": "npm test",
-     "output": [".claude-plugin", ".mcp.json", "dist", "skills", "README.md"]
+     "output": [".claude-plugin", ".codex-plugin", ".antigravity-plugin", "dist", "skills", "README.md"]
    }
    ```
 
-2. Call the workflow on push to `main`:
+2. Call the workflow on pushes to `main`.
 
    ```yaml
+   on:
+     push:
+       branches: [main]
+   permissions:
+     contents: read
+     packages: read
    jobs:
      vendor:
-       uses: ryanhelms/marketplace/.github/workflows/vendor.yml@main
+       uses: Helms-AI/marketplace/.github/workflows/vendor.yml@main
        with:
          plugin-path: .
+         marketplace: Helms-AI/marketplace
        secrets:
-         app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
+         app-private-key: ${{ secrets.HELMS_MARKETPLACE_APP_PRIVATE_KEY }}
    ```
 
-3. Set the `APP_PRIVATE_KEY` secret in the plugin repo to the private key of the `marketplace-vendoring` GitHub App. The app is installed on this repo only, with contents and pull-requests write. Each run mints a one-hour token scoped to this repo, so no personal access token is needed. A caller that still passes `marketplace-token` (a token with the same two permissions) keeps working.
+3. Use the Helms AI Marketplace Publisher app installed on this repository only. Give the approved source workflow access to the `HELMS_MARKETPLACE_APP_PRIVATE_KEY` Actions secret. Keep site deployment and private catalog credentials separate. The workflow mints a short-lived token scoped to this repository. Existing callers can also pass `marketplace-token` with the same permissions.
 
-When the version in the plugin's `plugin.json` differs from the one in `plugins/<name>/.vendored-from`, the workflow builds, tests, strict-validates and opens a pull request titled `feat: deploy <name> <version>` (or `fix:` for a patch). It strips `version` from the vendored `plugin.json` and writes `.vendored-from` with the source version and commit. [scripts/vendor.mjs](scripts/vendor.mjs) does the work.
+When the source version differs from `plugins/<name>/.vendored-from`, [vendor.yml](.github/workflows/vendor.yml) builds and tests the plugin. [scripts/vendor.mjs](scripts/vendor.mjs) validates the copy, records the source version and commit in `.vendored-from`, and updates the catalog. It removes the Claude manifest's version so clients can follow commits unless `vendor.json` sets `keepVersion` to `true`. The workflow opens a pull request titled `feat: deploy <name> <version>` or `fix: deploy <name> <version>` for a patch.
 
-## Shared plugin website deployment & `@ryanhelms/*` sync
+### Shared website and dependency workflows
 
-- **Unified plugin release (`.github/workflows/release-plugin.yml`)**: Calls both `vendor.yml` (marketplace PR) and `deploy-site.yml` (Cloudflare Workers Static Assets deployment) on push to `main`.
-- **Static site deploy (`.github/workflows/deploy-site.yml`)**: Reads the plugin's canonical version from `.claude-plugin/plugin.json`, checks canonical `rulebook` projections (`.rules/sync.mjs --check`), builds the React + Vite website (`site/`) with `VITE_PLUGIN_VERSION`, verifies `dist/version.json`, and deploys to Cloudflare Workers Static Assets with `--tag v<version>-<short-sha>` (supporting optional `<plugin>.helms.ai` custom domains or `*.workers.dev`).
-- **Auto-sync `@ryanhelms/*` packages (`.github/workflows/sync-ryanhelms-deps.yml`)**: Scans root and `site/` `package.json` files for `@ryanhelms/*` packages (`@ryanhelms/tokens`, `@ryanhelms/ui`, `@ryanhelms/okf`, `@ryanhelms/mcp-kit`, etc.), bumps to the latest GitHub Packages version, verifies tests/builds, and commits directly or opens a PR when triggered by `repository_dispatch: ryanhelms-package-published` or schedule.
+- [release-plugin.yml](.github/workflows/release-plugin.yml) runs vendoring and website deployment for a plugin release.
+- [deploy-site.yml](.github/workflows/deploy-site.yml) checks shared rules, builds the site with the plugin version, verifies `dist/version.json` and deploys Cloudflare Workers Static Assets.
+- [sync-ryanhelms-deps.yml](.github/workflows/sync-ryanhelms-deps.yml) checks the configured npm scope for GitHub Packages updates, runs verification and opens a pull request or commits directly. Set `scope` to `"@helms-ai"` for Helms AI packages.
 
 ## Commits and releases
 
-- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org), enforced by `.githooks/commit-msg` (`core.hooksPath=.githooks`; `scripts/bump.mjs` sets it if a clone lacks it). Pull request titles follow the same form, because merges are squashed.
-- **Versions** follow [Semantic Versioning](https://semver.org): `feat` is minor, `fix`, `perf` and `revert` are patch, and `feat!:` or a `BREAKING CHANGE:` footer is major. Other types don't release on their own but are listed in the next release.
-- **Releases**: after a merge to `main`, `release.yml` runs `scripts/bump.mjs`. [git-cliff](https://git-cliff.org) (`cliff.toml`) picks the next version from the commits since the last `vX.Y.Z` tag and renders the `CHANGELOG.md` section, led by any hand-written `[Unreleased]` notes. The script sets `metadata.version` in `marketplace.json`, commits, tags and pushes. Run `node scripts/bump.mjs --dry-run` to preview.
-- **Guard**: `guard.yml` runs gitleaks on every pull request, and keeps private plugins and private hosts out of this public repo.
+Use [Conventional Commits](https://www.conventionalcommits.org) for commits and pull request titles. Merges are squashed. The commit hook lives in `.githooks/commit-msg`. [scripts/bump.mjs](scripts/bump.mjs) sets the hooks path if the clone lacks one.
 
-## Layout
+After a merge to `main`, [release.yml](.github/workflows/release.yml) runs the bump script. [git-cliff](https://git-cliff.org) reads [cliff.toml](cliff.toml) and commits since the last `vX.Y.Z` tag. A feature increments the minor version, a fix, performance improvement or revert increments the patch version, and a breaking change increments the major version. Other commit types appear in the next release.
 
-```
-.claude-plugin/marketplace.json             the index
-plugins/<name>/                             a plugin; vendored ones carry .vendored-from
-scripts/vendor.mjs                          vendors one CI-built plugin (used by vendor.yml)
-scripts/bump.mjs                            releases the marketplace
-scripts/sync-ryanhelms-deps.mjs             updates @ryanhelms/* deps to latest GitHub Packages
-.github/workflows/vendor.yml                reusable marketplace vendoring workflow
-.github/workflows/deploy-site.yml           reusable Cloudflare Workers Static Assets deploy workflow
-.github/workflows/release-plugin.yml        unified vendor + site deploy reusable workflow
-.github/workflows/sync-ryanhelms-deps.yml   reusable @ryanhelms/* package auto-sync workflow
-.github/workflows/release.yml               releases the marketplace after each merge
-.github/workflows/guard.yml                 gitleaks and the public-only checks
-```
+The script includes any hand-written `[Unreleased]` notes in `CHANGELOG.md`, updates the catalog's `metadata.version`, commits, tags and pushes. Preview with `node scripts/bump.mjs --dry-run`.
+
+[guard.yml](.github/workflows/guard.yml) runs gitleaks and checks that each contribution is suitable for this public repository.

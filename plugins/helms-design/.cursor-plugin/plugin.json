@@ -1,0 +1,11 @@
+{
+  "name": "helms-design",
+  "displayName": "Helms Design",
+  "version": "1.0.0",
+  "description": "Build and review Helms AI websites with separate design guides for helms.ai and plugin sites such as Harness SPI.",
+  "author": {
+    "name": "Helms AI"
+  },
+  "repository": "https://github.com/Helms-AI/marketplace",
+  "homepage": "https://helms.ai"
+}

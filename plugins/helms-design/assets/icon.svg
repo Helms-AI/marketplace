@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Helms Design</title>
+  <path fill="#050A17" d="M0 0h64v64H0z"/>
+  <path stroke="#1D3360" fill="none" d="M0 16h64M0 48h64M16 0v64M48 0v64"/>
+  <path fill="#347CFF" d="M16 16h32v32H16z"/>
+</svg>

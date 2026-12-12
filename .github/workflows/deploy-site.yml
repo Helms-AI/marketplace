@@ -4,7 +4,7 @@
 #
 #   jobs:
 #     deploy-site:
-#       uses: ryanhelms/marketplace/.github/workflows/deploy-site.yml@main
+#       uses: Helms-AI/marketplace/.github/workflows/deploy-site.yml@main
 #       with:
 #         site-path: site
 #         plugin-path: .

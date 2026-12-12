@@ -4,11 +4,11 @@
 #
 #   jobs:
 #     vendor:
-#       uses: ryanhelms/marketplace/.github/workflows/vendor.yml@main
+#       uses: Helms-AI/marketplace/.github/workflows/vendor.yml@main
 #       with:
 #         plugin-path: .            # folder holding .claude-plugin/ and vendor.json
 #       secrets:
-#         app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
+#         app-private-key: ${{ secrets.HELMS_MARKETPLACE_APP_PRIVATE_KEY }}
 #
 # It builds and tests the plugin in the caller's CI, copies its vendor.json
 # output into plugins/<name>/ here, and opens a pull request titled
@@ -16,13 +16,9 @@
 # already names that version. Releases stay with scripts/bump.mjs, which runs
 # after the pull request merges (release.yml).
 #
-# The caller needs `permissions: contents: read, packages: read` (packages for
-# private @ryanhelms dependencies). It writes to this repo as the
-# marketplace-vendoring GitHub App (installed on this repo with contents and
-# pull-requests write): APP_PRIVATE_KEY is the app's private key, and each run
-# mints a one-hour token scoped to this repo. marketplace-token, a personal
-# access token, still works for a caller that has not moved to the app. With
-# neither, the job warns and does nothing.
+# The caller needs contents and packages read. The public publisher is
+# installed only on Helms-AI/marketplace. The private catalog uses its own
+# installation and signing key. Only the token action receives the key.
 name: vendor
 
 on:
@@ -39,11 +35,11 @@ on:
       marketplace:
         description: Marketplace repo to vendor into
         type: string
-        default: ryanhelms/marketplace
+        default: Helms-AI/marketplace
       app-client-id:
         description: Client ID of the GitHub App that writes to the marketplace (public, not a secret)
         type: string
-        default: Iv23li2Mun2CoUeFOX45
+        default: ""
       node-version:
         type: string
         default: "24"
@@ -53,7 +49,7 @@ on:
         default: "2.1.339"
     secrets:
       app-private-key:
-        description: Private key of the marketplace-vendoring GitHub App
+        description: Private key for the selected marketplace's publisher
         required: false
       marketplace-token:
         description: Legacy personal access token; use app-private-key instead
@@ -64,43 +60,66 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NODE_AUTH_TOKEN: ${{ github.token }}
-      APP_KEY: ${{ secrets.app-private-key }}
-      HAS_CREDENTIAL: ${{ secrets.app-private-key != '' || secrets.marketplace-token != '' }}
+      HAS_APP_KEY: ${{ secrets.app-private-key != '' }}
+      HAS_TOKEN: ${{ secrets.marketplace-token != '' }}
+      MARKETPLACE: ${{ inputs.marketplace }}
+      PLUGIN_PATH: ${{ inputs.plugin-path }}
     steps:
-      - name: Need a marketplace token
-        if: env.HAS_CREDENTIAL != 'true'
-        run: echo "::warning::Neither app-private-key nor marketplace-token is set; nothing is vendored. Pass the marketplace-vendoring app's private key (the app needs contents and pull-requests write on ${{ inputs.marketplace }})."
+      - name: Resolve the publisher and restrict the token to the requested catalog
+        id: target
+        run: |
+          case "$MARKETPLACE" in
+            Helms-AI/marketplace) client_id=Iv23liEkKfttVocqufEl ;;
+            ryanhelms/marketplace-private) client_id=Iv23li2Mun2CoUeFOX45 ;;
+            *) echo "::error::Unknown marketplace destination"; exit 1 ;;
+          esac
+          if [[ "$HAS_APP_KEY" != true && "$HAS_TOKEN" != true ]]; then
+            echo "::error::Missing publisher credentials for $MARKETPLACE"
+            exit 1
+          fi
+          {
+            echo "client_id=$client_id"
+            echo "owner=${MARKETPLACE%/*}"
+            echo "repo=${MARKETPLACE#*/}"
+          } >> "$GITHUB_OUTPUT"
       - name: Mint a token for the marketplace from the GitHub App
         id: app
-        if: env.APP_KEY != ''
-        uses: actions/create-github-app-token@v3
+        if: env.HAS_APP_KEY == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
-          client-id: ${{ inputs.app-client-id }}
+          client-id: ${{ inputs.app-client-id || steps.target.outputs.client_id }}
           private-key: ${{ secrets.app-private-key }}
-          # Both marketplace installations belong to ryanhelms. A caller can belong to Helms-AI.
-          owner: ryanhelms
-          repositories: ${{ inputs.marketplace }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.repo }}
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@v7
-        if: env.HAS_CREDENTIAL == 'true'
         with:
           path: _source
+          persist-credentials: false
       - uses: actions/checkout@v7
-        if: env.HAS_CREDENTIAL == 'true'
         with:
           repository: ${{ inputs.marketplace }}
           token: ${{ steps.app.outputs.token || secrets.marketplace-token }}
           path: _marketplace
           fetch-depth: 0
       - uses: actions/setup-node@v7
-        if: env.HAS_CREDENTIAL == 'true'
         with:
           node-version: ${{ inputs.node-version }}
       - name: Plan
         id: plan
-        if: env.HAS_CREDENTIAL == 'true'
-        run: node _marketplace/scripts/vendor.mjs plan --source "_source/${{ inputs.plugin-path }}" --marketplace _marketplace | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          name=$(jq -er '.name' "_source/$PLUGIN_PATH/.claude-plugin/plugin.json")
+          [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || exit 1
+          if [[ "$MARKETPLACE" == Helms-AI/marketplace ]]; then
+            case "$name" in
+              unifi|firewalla|infra-cli|helms-ctl|helms-ctl-plugin|helms-design)
+                echo "::error::This plugin cannot be vendored into the public catalog"
+                exit 1 ;;
+            esac
+          fi
+          node _marketplace/scripts/vendor.mjs plan --source "_source/$PLUGIN_PATH" --marketplace _marketplace | tee -a "$GITHUB_OUTPUT"
       - name: Pull request already open
         id: open
         if: steps.plan.outputs.action == 'vendor'
@@ -139,11 +158,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q -b "$BRANCH"
-          node scripts/vendor.mjs vendor --source "../_source/${{ inputs.plugin-path }}" --marketplace . --sha "$GITHUB_SHA"
+          node scripts/vendor.mjs vendor --source "../_source/$PLUGIN_PATH" --marketplace . --sha "$GITHUB_SHA"
           git add -A
           title="$TYPE: deploy $NAME $VERSION"
           from="${PREVIOUS:-nothing}"
           body="Vendors $NAME $VERSION (was $from) from $GITHUB_REPOSITORY@${GITHUB_SHA::7}, built, tested and strict-validated by $GITHUB_REPOSITORY CI ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           git commit -q -m "$title" -m "$body"
           git push -q origin "$BRANCH"
-          gh pr create --repo "${{ inputs.marketplace }}" --head "$BRANCH" --title "$title" --body "$body"
+          gh pr create --repo "$MARKETPLACE" --head "$BRANCH" --title "$title" --body "$body"
