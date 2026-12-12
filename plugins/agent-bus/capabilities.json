@@ -1,0 +1,84 @@
+{
+  "spiVersion": "0.2",
+  "plugin": "agent-bus",
+  "version": "2.10.0",
+  "provides": [
+    {
+      "contract": "agent-messaging@1",
+      "contractVersion": "1.3.0",
+      "id": "agent-bus",
+      "priority": 100,
+      "stage": "default",
+      "features": [
+        "status",
+        "send",
+        "inbox",
+        "rooms",
+        "peers",
+        "ack",
+        "webhook-verify",
+        "conversations",
+        "cursor",
+        "dispositions",
+        "watch-events",
+        "mentions"
+      ],
+      "transports": ["hybrid", "ipc", "exec"]
+    },
+    {
+      "contract": "context-provider@1",
+      "contractVersion": "1.0.0",
+      "id": "agent-bus",
+      "priority": 90,
+      "stage": "default",
+      "features": ["collect", "budget-aware"],
+      "transports": ["exec"]
+    },
+    {
+      "contract": "policy-guard@1",
+      "contractVersion": "1.0.0",
+      "id": "agent-bus-guard",
+      "priority": 90,
+      "stage": "dlp",
+      "features": ["evaluate-command", "evaluate-network", "evaluate-file-write"],
+      "transports": ["exec"]
+    },
+    {
+      "contract": "dlp-sanitizer@0.1",
+      "contractVersion": "0.1.0",
+      "id": "agent-bus-dlp",
+      "priority": 100,
+      "stage": "dlp",
+      "features": ["scan-payload", "redact-payload"],
+      "transports": ["exec"]
+    }
+  ],
+  "consumes": [
+    {
+      "contract": "harness-discovery@1",
+      "contractRange": "^1.0.0",
+      "cardinality": "singleton",
+      "required": false,
+      "requiredFeatures": ["detect", "resolve-homes"],
+      "fallback": "builtin-harness-discovery"
+    },
+    {
+      "contract": "voice-profile@0.1",
+      "contractRange": "^0.1.0",
+      "cardinality": "singleton",
+      "required": false,
+      "requiredFeatures": ["get-profile", "render-directives"],
+      "optionalFeatures": ["audit-text"],
+      "fallback": "builtin-iso-24495-plain-english"
+    },
+    {
+      "contract": "dlp-sanitizer@0.1",
+      "contractRange": "^0.1.0",
+      "cardinality": "pipeline",
+      "required": false,
+      "requiredFeatures": ["scan-payload"],
+      "fallback": "builtin-secret-scanner"
+    }
+  ],
+  "subscribes": []
+}
