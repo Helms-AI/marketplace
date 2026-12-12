@@ -77,6 +77,11 @@
       "name": "agentflow",
       "source": "./plugins/agentflow",
       "description": "Agentflow delivery loop: Jira-linked Conventional Commits, ticket context, flow-map previews, PRs, reviews and Confluence from Claude Code."
+    },
+    {
+      "name": "harness-spi-registry",
+      "source": "./plugins/harness-spi-registry",
+      "description": "Find contracts, generate typed clients and propose tested registry contributions."
     }
   ]
 }
