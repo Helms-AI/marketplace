@@ -1,6 +1,6 @@
 ---
 name: maintain
-description: Upgrade what MCP Apps depend on without breaking stored threads or the browser bundle - the MCP Apps spec version, @modelcontextprotocol/ext-apps, @ryanhelms/mcp-kit, CopilotKit and AG-UI (under a one-zod rule for the browser), the deprecated flat ui/resourceUri key, the MCP protocolVersion, and major ui:// URI bumps against stored activities. Use when asked to bump, upgrade or migrate any of these, or when a release note changes app behaviour. Not for adding a feature to an app (build-server, build-view) or updating the knowledge bundle alone (kb).
+description: Upgrade what MCP Apps depend on without breaking stored threads or the browser bundle - the MCP Apps spec version, @modelcontextprotocol/ext-apps, @helms-ai/mcp-kit, CopilotKit and AG-UI (under a one-zod rule for the browser), the deprecated flat ui/resourceUri key, the MCP protocolVersion, and major ui:// URI bumps against stored activities. Use when asked to bump, upgrade or migrate any of these, or when a release note changes app behaviour. Not for adding a feature to an app (build-server, build-view) or updating the knowledge bundle alone (kb).
 allowed-tools: "Read Glob Grep Bash Edit Write WebFetch ToolSearch mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_search mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_read mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_sources mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_check mcp__plugin_mcp-app-developer_mcp-apps-kb__lint_app"
 license: MIT
 metadata:
@@ -45,7 +45,7 @@ bundle still holds one zod and that stored threads still render.
 2. **Record what is installed now:**
 
    ```bash
-   npm ls @modelcontextprotocol/ext-apps @ryanhelms/mcp-kit @copilotkit/react-core @copilotkit/mcp-apps-renderer @ag-ui/core @ag-ui/client zod
+   npm ls @modelcontextprotocol/ext-apps @helms-ai/mcp-kit @copilotkit/react-core @copilotkit/mcp-apps-renderer @ag-ui/core @ag-ui/client zod
    ```
 
 3. **Read the upstream release notes** for every version in the range (WebFetch). Compare them
@@ -53,9 +53,9 @@ bundle still holds one zod and that stored threads still render.
    through `mcp-app-developer:kb`, so the upgrade rests on what the bundle claims. If you cannot
    read the notes, say so, and do not call a version compatible.
 4. **Upgrade in dependency order.** ext-apps first, then whatever wraps it, then the servers, then
-   the host. `@ryanhelms/mcp-kit` pins ext-apps exactly, so a server on the kit moves ext-apps by
+   the host. `@helms-ai/mcp-kit` pins ext-apps exactly, so a server on the kit moves ext-apps by
    moving to a kit release that carries it; read the kit's migration note for that release
-   (`node_modules/@ryanhelms/mcp-kit/docs/migrations/`). Each repo is its own PR.
+   (`node_modules/@helms-ai/mcp-kit/docs/migrations/`). Each repo is its own PR.
 5. **Apply the one-zod rule to CopilotKit and AG-UI** (`copilotkit/versions`).
    - Upgrade `@copilotkit/*` and `@ag-ui/*` together, pinned exactly, no ranges.
      `@copilotkit/react-core` 1.71.2 pins `@ag-ui/client` and `@ag-ui/core` at exactly `0.0.59`,

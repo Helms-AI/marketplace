@@ -143,7 +143,7 @@ total.
   [dev loop](/techniques/dev-loop.md)), send the input and hold the result.
   The view shows a skeleton inside a named `role="status"` region, and nothing
   animates. Release the result: the content shows in the same place. Send a
-  failure: the failed state shows, not a skeleton. On `@ryanhelms/mcp-kit`,
+  failure: the failed state shows, not a skeleton. On `@helms-ai/mcp-kit`,
   `host.holdResult(input)` then `checkPendingSkeleton(root, viewName)` from
   `testing/host` does this.
 - **No animation in the bundle.** A test scans the built view's CSS for

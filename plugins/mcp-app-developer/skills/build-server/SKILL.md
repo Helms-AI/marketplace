@@ -1,6 +1,6 @@
 ---
 name: build-server
-description: Add MCP App support to an MCP server - a UI tool with outputSchema and a text fallback, a versioned ui:// resource with its CSP, and app-only tools for paging and drill-down - either with the optional @ryanhelms/mcp-kit apps export (defineView, prepareViews, registerViews and its startup invariants) or with ext-apps' own registerAppTool and registerAppResource, never a hand-copied implementation. Use when asked to add an app or view to any MCP server, such as a Procore, ACC, CxAlloy or Microsoft 365 connector, or your own. Not for the view's HTML (build-view), a chat host (host-agui), or choosing whether an app is the right surface (design).
+description: Add MCP App support to an MCP server - a UI tool with outputSchema and a text fallback, a versioned ui:// resource with its CSP, and app-only tools for paging and drill-down - either with the optional @helms-ai/mcp-kit apps export (defineView, prepareViews, registerViews and its startup invariants) or with ext-apps' own registerAppTool and registerAppResource, never a hand-copied implementation. Use when asked to add an app or view to any MCP server, such as a Procore, ACC, CxAlloy or Microsoft 365 connector, or your own. Not for the view's HTML (build-view), a chat host (host-agui), or choosing whether an app is the right surface (design).
 allowed-tools: "Read Glob Grep Bash Edit Write ToolSearch mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_search mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_read mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_example mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_recipe mcp__plugin_mcp-app-developer_mcp-apps-kb__lint_app"
 license: MIT
 metadata:
@@ -18,8 +18,8 @@ metadata:
 
 Register one view on one server: the model tool, its `ui://` resource and its app-only tools.
 Registration comes from a published package, never from code copied between servers. Two paths
-work: the optional helper kit `@ryanhelms/mcp-kit` (https://github.com/ryanhelms/mcp-kit, a
-public package on GitHub Packages; GitHub Packages still needs `@ryanhelms:registry=https://npm.pkg.github.com`
+work: the optional helper kit `@helms-ai/mcp-kit` (https://github.com/Helms-AI/mcp-kit, a
+public package on GitHub Packages; GitHub Packages still needs `@helms-ai:registry=https://npm.pkg.github.com`
 and a token with `read:packages` to install it), or ext-apps' own server helpers. The server keeps only vendor-specific code.
 
 ## Ground the work in the bundle first
@@ -46,15 +46,15 @@ and a token with `read:packages` to install it), or ext-apps' own server helpers
 
 1. **Work on a branch** of the server repo. Read the repo's own `CLAUDE.md` or `AGENTS.md` first.
 2. **Pick the registration path**, and say which one you chose.
-   - **With `@ryanhelms/mcp-kit`.** Check what is installed, from the server repo:
+   - **With `@helms-ai/mcp-kit`.** Check what is installed, from the server repo:
 
      ```bash
-     npm ls @ryanhelms/mcp-kit
-     node --input-type=module -e "await import('@ryanhelms/mcp-kit/apps'); console.log('apps export present')"
+     npm ls @helms-ai/mcp-kit
+     node --input-type=module -e "await import('@helms-ai/mcp-kit/apps'); console.log('apps export present')"
      ```
 
-     Read the installed version's README (`node_modules/@ryanhelms/mcp-kit/README.md`, or
-     https://github.com/ryanhelms/mcp-kit#readme) and use exactly the API it documents. In 0.1.0 a
+     Read the installed version's README (`node_modules/@helms-ai/mcp-kit/README.md`, or
+     https://github.com/Helms-AI/mcp-kit#readme) and use exactly the API it documents. In 0.1.0 a
      view is declared with `defineView`; `prepareViews` runs `checkViewInvariants` once at startup
      and throws on every problem it finds; `registerViews` registers the views on any `McpServer`.
      A server built on the kit's `createToolTable` gets a generated `<prefix>_view_fetch` tool for
@@ -110,7 +110,7 @@ and a token with `read:packages` to install it), or ext-apps' own server helpers
   and title, contrast tokens, `no-animation` and `skeleton`) as pass or fail. Fix each fail. It
   does not call the kit's `checkViewInvariants` tool, resource and CSP rules yet, and says so: the
   startup invariants or your own tests are what apply those rules.
-- Contract tests: on the kit, `callView` and `readViewResource` from `@ryanhelms/mcp-kit/testing`
+- Contract tests: on the kit, `callView` and `readViewResource` from `@helms-ai/mcp-kit/testing`
   assert the summary, the data against the schema and its budget, the mimeType, the HTML and a
   minimal CSP. Without the kit, an in-memory SDK client asserts the same. Watch each new assertion
   fail once before trusting it.

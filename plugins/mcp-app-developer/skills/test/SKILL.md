@@ -1,6 +1,6 @@
 ---
 name: test
-description: Test an MCP App and its host, and diagnose one that fails - server contract tests (with @ryanhelms/mcp-kit's testing export or an in-memory SDK client), view tests on a fake host (and what jsdom cannot show), a harness page, ext-apps basic-host and Claude Desktop, browser checks of a chat host against a fake MCP server, negative security tests for the sandbox and app writes, and kb_diagnose playbooks for a blank iframe, a CSP violation, a 401 on resource fetch, an app that re-asks the question, a stuck size, a theme mismatch, a click that does nothing or a link that will not open. Use when writing tests for an app or host change, or when an app renders wrong or not at all. Not for a code review (review).
+description: Test an MCP App and its host, and diagnose one that fails - server contract tests (with @helms-ai/mcp-kit's testing export or an in-memory SDK client), view tests on a fake host (and what jsdom cannot show), a harness page, ext-apps basic-host and Claude Desktop, browser checks of a chat host against a fake MCP server, negative security tests for the sandbox and app writes, and kb_diagnose playbooks for a blank iframe, a CSP violation, a 401 on resource fetch, an app that re-asks the question, a stuck size, a theme mismatch, a click that does nothing or a link that will not open. Use when writing tests for an app or host change, or when an app renders wrong or not at all. Not for a code review (review).
 allowed-tools: "Read Glob Grep Bash Edit Write ToolSearch mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_search mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_read mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_diagnose mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_recipe mcp__plugin_mcp-app-developer_mcp-apps-kb__kb_lifecycle mcp__plugin_mcp-app-developer_mcp-apps-kb__lint_app"
 license: MIT
 metadata:
@@ -80,12 +80,12 @@ request that reads the resource.
 
 ## Test each layer
 
-1. **Server contract.** On `@ryanhelms/mcp-kit`, `callView` and `readViewResource` from
-   `@ryanhelms/mcp-kit/testing` assert the summary, the data against the schema, the mimeType, the
+1. **Server contract.** On `@helms-ai/mcp-kit`, `callView` and `readViewResource` from
+   `@helms-ai/mcp-kit/testing` assert the summary, the data against the schema, the mimeType, the
    HTML and a minimal CSP. Without the kit, an SDK `Client` connected in memory asserts the same.
    Assert that app-only tools are absent from the model's tool list.
 2. **View.** A fake host on `AppBridge` with a `null` client covers states, paging, model context,
-   follow-ups and teardown (on the kit, `@ryanhelms/mcp-kit/testing/host`, with `holdResult` and
+   follow-ups and teardown (on the kit, `@helms-ai/mcp-kit/testing/host`, with `holdResult` and
    `checkPendingSkeleton` for the loading state). jsdom has no layout, no CSP and no iframe
    sandbox. Test those in a browser.
    - **jsdom cannot catch a form submit.** A host may sandbox the frame with `allow-scripts` and no
