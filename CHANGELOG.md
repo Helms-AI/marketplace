@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-12
+
+### Added
+
+- deploy agent-bus 2.10.0 (#91) (4f8c117)
+  Publish the launcher verified against the signed Agent Bus v2.10.0 release from ryanhelms/agent-bus@3b03d4c.
+
 ## [1.45.0] - 2026-12-12
 
 ### Added
