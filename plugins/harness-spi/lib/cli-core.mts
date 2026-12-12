@@ -71,6 +71,15 @@ import {
   type UnregisterProviderResult,
 } from './container.mts';
 import {
+  DLPDECISION_VALUES,
+  DLPSEVERITY_VALUES,
+  type DlpDecision,
+  type DlpFinding,
+  type DlpRedactResult,
+  type DlpScanResult,
+  type DlpSeverity,
+} from './generated-contracts.mts';
+import {
   createSpiEvent,
   dispatchContractEvent,
   listSubscriptions,
@@ -84,6 +93,7 @@ import {
 import {
   SPI_VERSION,
   checkDescriptorPermissions,
+  readJsonSafe,
   resolveSpiHome,
   spiCacheDir,
   spiConfigPath,
@@ -122,15 +132,18 @@ import {
 } from './spi-codegen/index.mts';
 import { runTckVerification, type TckVerificationResult } from './tck.mts';
 import type {
+  CapabilitiesManifest,
   Cardinality,
   CatalogMode,
   ContractSpecification,
   ContractUriResolution,
+  ExecTransportConfig,
   ExplainReport,
   FailMode,
   HealthCheckResult,
   LockVerifyResult,
   PermissionCheckResult,
+  PipelineInvocationResult,
   ProviderDescriptor,
   SpiConfig,
   SpiError,
@@ -346,6 +359,14 @@ export interface ProvidersUnregisterArgs extends WorkspaceScopedArgs {
   readonly provider?: string;
 }
 
+export interface ProvidersSyncPluginArgs extends WorkspaceScopedArgs {
+  readonly dir?: string;
+  readonly path?: string;
+  readonly prune?: boolean;
+  readonly dryRun?: boolean;
+  readonly dry_run?: boolean;
+}
+
 export interface ExplainArgs extends WorkspaceScopedArgs {
   readonly contract?: string | null;
   readonly contractRange?: string | null;
@@ -394,6 +415,8 @@ export interface InvokeArgs extends WorkspaceScopedArgs {
   readonly failMode?: FailMode | string | null;
   readonly validateOutput?: boolean;
   readonly validate_output?: boolean;
+  readonly prefetchedContractSpec?: ContractSpecification | null;
+  readonly prefetchedContractUri?: string | null;
 }
 
 export interface CompareArgs extends WorkspaceScopedArgs {
@@ -678,6 +701,28 @@ export interface ProvidersListResult {
   readonly bindings: ProvidersListBindings;
 }
 
+export interface SyncedProviderItem {
+  readonly contract: string;
+  readonly id: string;
+  readonly transport: string;
+  readonly file: string | null;
+  readonly descriptor: ProviderDescriptor;
+}
+
+export interface ProvidersSyncPluginResult {
+  readonly ok: boolean;
+  readonly pluginDir: string;
+  readonly capabilitiesFile: string;
+  readonly plugin: string | null;
+  readonly version: string | null;
+  readonly dryRun: boolean;
+  readonly synced: SyncedProviderItem[];
+  readonly skipped: string[];
+  readonly pruned: string[];
+  readonly errors: string[];
+  readonly warnings: string[];
+}
+
 export interface ExplainAllResult {
   readonly ok: true;
   readonly spiHome: string;
@@ -872,6 +917,7 @@ export interface CliActionMap {
   'providers.attest': CliActionSpec<ProvidersAttestArgs, PublishProviderAttestationResult>;
   'providers.register': CliActionSpec<ProvidersRegisterArgs, RegisterProviderResult>;
   'providers.unregister': CliActionSpec<ProvidersUnregisterArgs, UnregisterProviderResult>;
+  'providers.syncPlugin': CliActionSpec<ProvidersSyncPluginArgs, ProvidersSyncPluginResult>;
   'lock.generate': CliActionSpec<LockGenerateArgs, GenerateLockfileResult>;
   'lock.verify': CliActionSpec<LockVerifyArgs, LockVerifyResult>;
   explain: CliActionSpec<ExplainArgs, ExplainActionResult>;
@@ -940,6 +986,98 @@ function diffOutputValues(baseline: unknown, candidate: unknown): OutputValueDif
     else changed.push(k);
   }
   return { identical, added, removed, changed, matching };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeDlpDecision(value: unknown): DlpDecision {
+  const normalized = typeof value === 'string' ? value.toLowerCase() : 'allow';
+  return (DLPDECISION_VALUES as readonly string[]).includes(normalized)
+    ? (normalized as DlpDecision)
+    : 'allow';
+}
+
+function normalizeDlpSeverity(value: unknown): DlpSeverity {
+  const normalized = typeof value === 'string' ? value.toLowerCase() : 'high';
+  return (DLPSEVERITY_VALUES as readonly string[]).includes(normalized)
+    ? (normalized as DlpSeverity)
+    : 'high';
+}
+
+function extractDlpFindings(stageResult: unknown): DlpFinding[] {
+  if (!isPlainRecord(stageResult) || !Array.isArray(stageResult.findings)) return [];
+  const findings: DlpFinding[] = [];
+  for (const entry of stageResult.findings) {
+    if (!isPlainRecord(entry)) continue;
+    const pathVal = typeof entry.path === 'string' || entry.path === null ? entry.path : undefined;
+    const previewVal = typeof entry.matchPreview === 'string' || entry.matchPreview === null ? entry.matchPreview : undefined;
+    const messageVal = typeof entry.message === 'string' || entry.message === null ? entry.message : undefined;
+    findings.push({
+      ruleId: typeof entry.ruleId === 'string' && entry.ruleId.length > 0 ? entry.ruleId : 'dlp.finding',
+      category: typeof entry.category === 'string' && entry.category.length > 0 ? entry.category : 'secret',
+      severity: normalizeDlpSeverity(entry.severity),
+      ...(pathVal !== undefined ? { path: pathVal } : {}),
+      ...(previewVal !== undefined ? { matchPreview: previewVal } : {}),
+      ...(messageVal !== undefined ? { message: messageVal } : {}),
+    });
+  }
+  return findings;
+}
+
+function synthesizeDlpScanResult(
+  out: PipelineInvocationResult<unknown>,
+  resolvedProvider: string,
+): DlpScanResult {
+  const findings: DlpFinding[] = [];
+  for (const stage of out.stages) {
+    if (stage.ok) findings.push(...extractDlpFindings(stage.result));
+  }
+  const verdict = isPlainRecord(out.verdict) ? out.verdict : null;
+  const decision = normalizeDlpDecision(verdict?.decision);
+  const reason = typeof verdict?.reason === 'string' ? verdict.reason : null;
+  const provider = typeof verdict?.provider === 'string' ? verdict.provider : resolvedProvider || null;
+  return {
+    decision,
+    clean: decision === 'allow' && findings.length === 0,
+    findings,
+    findingCount: findings.length,
+    reason,
+    provider,
+    ...(typeof verdict?.failClosed === 'boolean' ? { failClosed: verdict.failClosed } : {}),
+  };
+}
+
+function synthesizeDlpRedactResult(
+  out: PipelineInvocationResult<unknown>,
+  params: Record<string, unknown>,
+  resolvedProvider: string,
+): DlpRedactResult {
+  const findings: DlpFinding[] = [];
+  let changed = false;
+  let latestText: string | null | undefined =
+    typeof params.text === 'string' || params.text === null ? params.text : undefined;
+  let latestPayload: Record<string, unknown> | null | undefined =
+    isPlainRecord(params.payload) || params.payload === null ? params.payload : undefined;
+
+  for (const stage of out.stages) {
+    if (!stage.ok || !isPlainRecord(stage.result)) continue;
+    findings.push(...extractDlpFindings(stage.result));
+    if (stage.result.changed === true) changed = true;
+    if (typeof stage.result.redactedText === 'string') latestText = stage.result.redactedText;
+    if (isPlainRecord(stage.result.redactedPayload)) latestPayload = stage.result.redactedPayload;
+  }
+
+  return {
+    clean: findings.length === 0,
+    changed,
+    ...(latestText !== undefined ? { redactedText: latestText } : {}),
+    ...(latestPayload !== undefined ? { redactedPayload: latestPayload } : {}),
+    findings,
+    findingCount: findings.length,
+    provider: resolvedProvider || null,
+  };
 }
 
 export async function runCliAction<TAction extends CliActionName>(
@@ -1295,6 +1433,217 @@ export async function runCliAction(
       return unregisterProvider(args.contract, args.provider, { env });
     }
 
+    case 'providers.syncPlugin': {
+      const args = rawArgs as ProvidersSyncPluginArgs;
+      const rawTarget = args.dir || args.path || workspaceRoot || cwd;
+      const absTarget = path.resolve(cwd, rawTarget);
+      const isFile = fs.existsSync(absTarget) && fs.statSync(absTarget).isFile();
+      const pluginDir = isFile ? path.dirname(absTarget) : absTarget;
+      const capabilitiesFile = isFile ? absTarget : path.join(pluginDir, 'capabilities.json');
+      const dryRun = Boolean(args.dryRun || args.dry_run);
+
+      const capVal = await validateCapabilitiesManifest(capabilitiesFile, {
+        checkContracts: false,
+        env,
+        cwd: pluginDir,
+      });
+      const manifest = readJsonSafe<CapabilitiesManifest | null>(capabilitiesFile, null);
+      if (!capVal.ok || !manifest) {
+        return {
+          ok: false,
+          pluginDir,
+          capabilitiesFile,
+          plugin: capVal.plugin,
+          version: capVal.version,
+          dryRun,
+          synced: [],
+          skipped: [],
+          pruned: [],
+          errors: capVal.errors,
+          warnings: capVal.warnings,
+        };
+      }
+
+      const errors: string[] = [...capVal.errors];
+      const warnings: string[] = [...capVal.warnings];
+      const synced: SyncedProviderItem[] = [];
+      const skipped: string[] = [];
+      const pruned: string[] = [];
+      const syncedKeys = new Set<string>();
+
+      for (const entry of manifest.provides ?? []) {
+        let baseDesc: ProviderDescriptor | null = null;
+        if (entry.descriptorFile) {
+          const descPath = path.resolve(pluginDir, entry.descriptorFile);
+          const loaded = readJsonSafe<ProviderDescriptor | null>(descPath, null);
+          if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
+            errors.push(`Unreadable descriptorFile for ${entry.contract}/${entry.id}: ${descPath}`);
+            continue;
+          }
+          baseDesc = loaded;
+        } else if (entry.entrypoint) {
+          const absEntry = path.resolve(pluginDir, entry.entrypoint);
+          const ext = path.extname(absEntry).toLowerCase();
+          const isNodeScript = ext === '.js' || ext === '.mjs' || ext === '.mts' || ext === '.cjs';
+          const execCfg: ExecTransportConfig = isNodeScript
+            ? {
+                ...(entry.exec ?? {}),
+                command: process.execPath,
+                args: [absEntry, ...(entry.args ?? [])],
+              }
+            : {
+                ...(entry.exec ?? {}),
+                command: absEntry,
+                ...(entry.args ? { args: [...entry.args] } : {}),
+              };
+          baseDesc = {
+            spiVersion: manifest.spiVersion || SPI_VERSION,
+            contract: entry.contract,
+            id: entry.id,
+            transport: entry.transport ?? 'exec',
+            exec: execCfg,
+            health: entry.health ?? { mode: 'file-exists', path: absEntry },
+          };
+        } else if (entry.exec || entry.state || entry.ipc || entry.static) {
+          const inferredTransport =
+            entry.transport ?? (entry.exec ? 'exec' : entry.state ? 'state' : entry.ipc ? 'ipc' : 'static');
+          baseDesc = {
+            spiVersion: manifest.spiVersion || SPI_VERSION,
+            contract: entry.contract,
+            id: entry.id,
+            transport: inferredTransport,
+            ...(entry.static ? { static: entry.static } : {}),
+            ...(entry.state ? { state: entry.state } : {}),
+            ...(entry.exec ? { exec: entry.exec } : {}),
+            ...(entry.ipc ? { ipc: entry.ipc } : {}),
+            ...(entry.health ? { health: entry.health } : {}),
+          };
+        } else {
+          skipped.push(`${entry.contract}/${entry.id}`);
+          continue;
+        }
+
+        const existingMeta =
+          baseDesc.metadata && typeof baseDesc.metadata === 'object' && !Array.isArray(baseDesc.metadata)
+            ? baseDesc.metadata
+            : {};
+
+        const descriptor: ProviderDescriptor = {
+          ...baseDesc,
+          spiVersion: baseDesc.spiVersion ?? manifest.spiVersion ?? SPI_VERSION,
+          contract: entry.contract || baseDesc.contract,
+          ...(entry.contractVersion !== undefined
+            ? { contractVersion: entry.contractVersion }
+            : baseDesc.contractVersion !== undefined
+              ? { contractVersion: baseDesc.contractVersion }
+              : {}),
+          ...(entry.contractUri !== undefined
+            ? { contractUri: entry.contractUri }
+            : baseDesc.contractUri !== undefined
+              ? { contractUri: baseDesc.contractUri }
+              : {}),
+          id: entry.id || baseDesc.id,
+          ...(entry.name !== undefined
+            ? { name: entry.name }
+            : baseDesc.name !== undefined
+              ? { name: baseDesc.name }
+              : {}),
+          version: baseDesc.version ?? manifest.version,
+          ...(entry.enabled !== undefined
+            ? { enabled: entry.enabled }
+            : baseDesc.enabled !== undefined
+              ? { enabled: baseDesc.enabled }
+              : {}),
+          ...(entry.priority !== undefined
+            ? { priority: entry.priority }
+            : baseDesc.priority !== undefined
+              ? { priority: baseDesc.priority }
+              : {}),
+          ...(entry.stage !== undefined
+            ? { stage: entry.stage }
+            : baseDesc.stage !== undefined
+              ? { stage: baseDesc.stage }
+              : {}),
+          ...(entry.features !== undefined
+            ? { features: [...entry.features] }
+            : baseDesc.features !== undefined
+              ? { features: [...baseDesc.features] }
+              : {}),
+          ...(entry.transport !== undefined ? { transport: entry.transport } : {}),
+          ...(entry.opRouting !== undefined
+            ? { opRouting: entry.opRouting }
+            : baseDesc.opRouting !== undefined
+              ? { opRouting: baseDesc.opRouting }
+              : {}),
+          ...(entry.health !== undefined
+            ? { health: entry.health }
+            : baseDesc.health !== undefined
+              ? { health: baseDesc.health }
+              : {}),
+          ...(entry.static !== undefined && baseDesc.static === undefined ? { static: entry.static } : {}),
+          ...(entry.state !== undefined && baseDesc.state === undefined ? { state: entry.state } : {}),
+          ...(entry.exec !== undefined && baseDesc.exec === undefined ? { exec: entry.exec } : {}),
+          ...(entry.ipc !== undefined && baseDesc.ipc === undefined ? { ipc: entry.ipc } : {}),
+          metadata: {
+            ...existingMeta,
+            plugin: manifest.plugin,
+            pluginVersion: manifest.version,
+            syncedFromCapabilities: true,
+          },
+        };
+
+        let registeredFile: string | null = null;
+        if (!dryRun) {
+          const reg = registerProvider(descriptor, { env });
+          registeredFile = reg.file;
+        }
+        const key = `${descriptor.contract}/${descriptor.id}`;
+        syncedKeys.add(key);
+        synced.push({
+          contract: descriptor.contract,
+          id: descriptor.id,
+          transport: descriptor.transport,
+          file: registeredFile,
+          descriptor,
+        });
+      }
+
+      if (args.prune === true) {
+        const allRegistered = listProviders(null, { env });
+        for (const p of allRegistered) {
+          const meta = p.descriptor.metadata;
+          if (
+            meta &&
+            typeof meta === 'object' &&
+            meta.plugin === manifest.plugin &&
+            meta.syncedFromCapabilities === true
+          ) {
+            const key = `${p.contract}/${p.id}`;
+            if (!syncedKeys.has(key)) {
+              if (!dryRun) {
+                unregisterProvider(p.contract, p.id, { env });
+              }
+              pruned.push(key);
+            }
+          }
+        }
+      }
+
+      return {
+        ok: errors.length === 0,
+        pluginDir,
+        capabilitiesFile,
+        plugin: manifest.plugin,
+        version: manifest.version,
+        dryRun,
+        synced,
+        skipped,
+        pruned,
+        errors,
+        warnings,
+      };
+    }
+
     case 'explain': {
       const args = rawArgs as ExplainArgs;
       const container = createSpiContainer({ env, workspaceRoot });
@@ -1362,13 +1711,17 @@ export async function runCliAction(
       const validateOutput = args.validateOutput !== false && args.validate_output !== false;
 
       // Best-effort authoritative Contract URI fetch for auto-cardinality + schema validation
-      let contractSpec: ContractSpecification | null = null;
-      let resolvedContractUri: string | null = null;
-      const fetched = await fetchContractFromUri(rawContract, { range: contractRange, env, cwd });
-      if (fetched.ok && fetched.contract) {
-        contractSpec = fetched.contract;
-        resolvedContractUri = fetched.meta?.resolvedUri || null;
-        if (fetched.contract.id) channel = fetched.contract.id;
+      let contractSpec: ContractSpecification | null = args.prefetchedContractSpec ?? null;
+      let resolvedContractUri: string | null = args.prefetchedContractUri ?? null;
+      if (args.prefetchedContractSpec !== undefined) {
+        if (contractSpec?.id) channel = contractSpec.id;
+      } else {
+        const fetched = await fetchContractFromUri(rawContract, { range: contractRange, env, cwd });
+        if (fetched.ok && fetched.contract) {
+          contractSpec = fetched.contract;
+          resolvedContractUri = fetched.meta?.resolvedUri || null;
+          if (fetched.contract.id) channel = fetched.contract.id;
+        }
       }
 
       const cardinality: Cardinality = (args.cardinality || contractSpec?.cardinality || 'singleton') as Cardinality;
@@ -1402,7 +1755,7 @@ export async function runCliAction(
         }).inject(channel, {
           id: 'inline-mock',
           contractVersion: contractSpec?.version || '1.0.0',
-          features: [op],
+          features: contractSpec?.features?.optional?.includes('mentions') ? [op, 'mentions'] : [op],
           invoke: () => args.mockResult,
         });
         const out = await mockContainer.invokeSingleton(channel, op, params);
@@ -1452,16 +1805,33 @@ export async function runCliAction(
           output = { results: out.results, errors: out.errors };
           rawResult = out as unknown as Record<string, unknown>;
         } else if (cardinality === 'pipeline') {
+          const isDlpContract = channel === 'dlp-sanitizer@0.1';
+          const opPipelinePolicy = contractSpec?.operations?.[op]?.pipelinePolicy;
+          const defaultPolicy =
+            opPipelinePolicy ||
+            (isDlpContract && op === 'redact-payload'
+              ? 'dlp-redact-chain'
+              : contractSpec?.pipelinePolicy || 'fail-fast-deny');
           const out = await container.invokePipeline(channel, op, params, {
-            policy: args.policy || contractSpec?.pipelinePolicy || 'fail-fast-deny',
+            policy: args.policy || defaultPolicy,
             failMode: (args.failMode || contractSpec?.failMode || 'fail-closed') as FailMode,
             contractRange,
           });
           execOk = out.ok;
-          resolvedProvider = out.provider || out.stages.map((s) => s.provider).join(' -> ') || 'pipeline';
+          resolvedProvider = out.disabled
+            ? 'disabled'
+            : out.provider || out.stages.map((s) => s.provider).join(' -> ') || 'pipeline';
           resolvedTransport = 'pipeline';
           resolvedTier = out.tier || 'auto-priority';
-          output = out.verdict ?? out.result ?? { stages: out.stages };
+          if (!execOk) {
+            output = null;
+          } else if (isDlpContract && op === 'redact-payload') {
+            output = synthesizeDlpRedactResult(out, params, resolvedProvider);
+          } else if (isDlpContract && op === 'scan-payload') {
+            output = synthesizeDlpScanResult(out, resolvedProvider);
+          } else {
+            output = out.verdict ?? out.result ?? { stages: out.stages };
+          }
           errorObj = out.error ?? null;
           rawResult = out as unknown as Record<string, unknown>;
         } else {
@@ -1493,14 +1863,15 @@ export async function runCliAction(
       if (validateOutput && contractSpec) {
         const reqVal = await validateWireOrEventEnvelope(
           { spi: SPI_VERSION, id: 'playground-req', contract: channel, ...(resolvedVersion ? { contractVersion: resolvedVersion } : {}), op, params },
-          { kind: 'request', contract: rawContract, op, env, cwd },
+          { kind: 'request', contract: rawContract, op, contractSpec, resolvedContractUri, env, cwd },
         );
         inputValidation = { ok: reqVal.ok, errors: reqVal.errors, warnings: reqVal.warnings };
 
-        if (execOk && cardinality !== 'collection') {
+        const isMergedCollection = cardinality === 'collection' && resolvedTransport === 'collection';
+        if (execOk && !isMergedCollection) {
           const respVal = await validateWireOrEventEnvelope(
             { spi: SPI_VERSION, id: 'playground-res', ok: true, provider: resolvedProvider || 'unknown', result: output },
-            { kind: 'response', contract: rawContract, op, env, cwd },
+            { kind: 'response', contract: rawContract, op, contractSpec, resolvedContractUri, env, cwd },
           );
           outputValidation = { ok: respVal.ok, errors: respVal.errors, warnings: respVal.warnings };
         }
@@ -1541,8 +1912,18 @@ export async function runCliAction(
           ? args.params
           : {};
       const ref = parseContractRef(rawContract);
-      const channel = ref ? ref.contract : rawContract;
+      let channel = ref ? ref.contract : rawContract;
+      const contractRange: string | null = args.contractRange ?? args.range ?? ref?.contractRange ?? null;
       const hasMock = args.mockResult !== undefined && args.mockResult !== null;
+
+      let prefetchedContractSpec: ContractSpecification | null = null;
+      let prefetchedContractUri: string | null = null;
+      const fetched = await fetchContractFromUri(rawContract, { range: contractRange, env, cwd });
+      if (fetched.ok && fetched.contract) {
+        prefetchedContractSpec = fetched.contract;
+        prefetchedContractUri = fetched.meta?.resolvedUri || null;
+        if (fetched.contract.id) channel = fetched.contract.id;
+      }
 
       let targets: string[] = Array.isArray(args.providers) && args.providers.length > 0
         ? args.providers.map((p: unknown) => String(p).trim()).filter(Boolean)
@@ -1571,24 +1952,26 @@ export async function runCliAction(
         };
       }
 
-      const rawRuns: InvokeActionResult[] = [];
-      for (const pid of targets) {
-        const single = await runCliAction(
-          'invoke',
-          {
-            contract: rawContract,
-            op,
-            params,
-            provider: pid,
-            mockResult: pid === 'mock' || pid === 'inline-mock' ? args.mockResult : undefined,
-            contractRange: args.contractRange ?? args.range ?? null,
-            validateOutput: args.validateOutput !== false,
-            workspace: workspaceRoot,
-          },
-          { env, cwd },
-        );
-        rawRuns.push(single);
-      }
+      const rawRuns: InvokeActionResult[] = await Promise.all(
+        targets.map((pid) =>
+          runCliAction(
+            'invoke',
+            {
+              contract: rawContract,
+              op,
+              params,
+              provider: pid,
+              mockResult: pid === 'mock' || pid === 'inline-mock' ? args.mockResult : undefined,
+              contractRange,
+              validateOutput: args.validateOutput !== false,
+              workspace: workspaceRoot,
+              prefetchedContractSpec,
+              prefetchedContractUri,
+            },
+            { env, cwd },
+          ),
+        ),
+      );
 
       const baseline = rawRuns.find((r) => r.ok) || rawRuns[0];
       const runs: CompareProviderRun[] = rawRuns.map((r) => {

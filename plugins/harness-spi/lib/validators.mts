@@ -3,6 +3,7 @@
 // wire/event envelopes, user/workspace bindings, and whole plugin repositories —
 // always resolving referenced contracts directly from their authoritative local or remote Contract URI.
 import fs from 'node:fs';
+import { containsBinding } from './invocation-policy.mts';
 import path from 'node:path';
 import { checkDescriptorHealth, listProviders } from './container.mts';
 import { lintContract } from './contracts-lifecycle.mts';
@@ -42,6 +43,7 @@ const VALID_ERROR_CODES: readonly string[] = [
   'INVALID_PARAMS',
   'UNSUPPORTED_OP',
   'TIMEOUT',
+  'SESSION_MISMATCH',
   'UNAVAILABLE',
   'PERMISSION_DENIED',
   'SCHEMA_MISMATCH',
@@ -132,6 +134,16 @@ export interface CapabilitiesValidationResult {
   readonly resolvedContracts: ResolvedCapabilityContractRef[];
   readonly errors: string[];
   readonly warnings: string[];
+}
+
+export interface EnvelopeValidateOptions {
+  readonly kind?: 'auto' | 'request' | 'response' | 'event' | string;
+  readonly contract?: string | null;
+  readonly op?: string | null;
+  readonly contractSpec?: ContractSpecification | null;
+  readonly resolvedContractUri?: string | null;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly cwd?: string;
 }
 
 export interface EnvelopeValidationResult {
@@ -392,6 +404,7 @@ export class SpiValidator {
     const errors: string[] = [];
     const warnings: string[] = [];
 
+    if (containsBinding(desc, env)) errors.push('Session bindings cannot be saved in provider descriptors.');
     if (!SUPPORTED_SPI_VERSIONS.includes(String(desc.spiVersion || '') as (typeof SUPPORTED_SPI_VERSIONS)[number])) {
       errors.push(`Invalid or missing spiVersion "${desc.spiVersion}" (expected one of: ${SUPPORTED_SPI_VERSIONS.join(', ')}).`);
     }
@@ -426,6 +439,12 @@ export class SpiValidator {
     if (ipcCfg) {
       if (!VALID_IPC_PROTOCOLS.includes(ipcCfg.protocol)) {
         errors.push(`Invalid ipc.protocol "${ipcCfg.protocol}" (valid: ${VALID_IPC_PROTOCOLS.join(', ')}).`);
+      }
+      if (ipcCfg.sessionBound !== undefined && typeof ipcCfg.sessionBound !== 'boolean') {
+        errors.push('ipc.sessionBound must be a boolean.');
+      }
+      if (ipcCfg.sessionBound && (ipcCfg.protocol !== 'unix' || !ipcCfg.socketPath)) {
+        errors.push('ipc.sessionBound requires a Unix socketPath.');
       }
       if (ipcCfg.protocol === 'http' && ipcCfg.endpoint) {
         try {
@@ -581,7 +600,11 @@ export class SpiValidator {
           for (const req of cRes.contract.features?.required || []) {
             if (!feats.has(req)) errors.push(`provides[${idx}] ("${p.id}") missing required feature "${req}" of ${p.contract}.`);
           }
-          for (const t of p.transports || []) {
+          const declaredTransports = [
+            ...(Array.isArray(p.transports) ? p.transports : []),
+            ...(typeof p.transport === 'string' ? [p.transport] : []),
+          ];
+          for (const t of declaredTransports) {
             if (Array.isArray(cRes.contract.supportedTransports) && !cRes.contract.supportedTransports.includes(t)) {
               errors.push(`provides[${idx}] transport "${t}" not supported by ${p.contract}.`);
             }
@@ -662,15 +685,11 @@ export class SpiValidator {
       kind = 'auto',
       contract = null,
       op = null,
+      contractSpec = null,
+      resolvedContractUri: prefetchedContractUri = null,
       env = this.env,
       cwd = this.defaultCwd,
-    }: {
-      readonly kind?: 'auto' | 'request' | 'response' | 'event' | string;
-      readonly contract?: string | null;
-      readonly op?: string | null;
-      readonly env?: NodeJS.ProcessEnv;
-      readonly cwd?: string;
-    } = {},
+    }: EnvelopeValidateOptions = {},
   ): Promise<EnvelopeValidationResult> {
     let obj: Record<string, unknown> | null = null;
     let file: string | null = null;
@@ -702,8 +721,22 @@ export class SpiValidator {
     }
     if (typeof obj.id !== 'string' || !obj.id.trim()) errors.push('Envelope missing non-empty string "id".');
 
-    const contractRef = contract || (typeof obj.contract === 'string' ? obj.contract : null);
-    let resolvedContractUri: string | null = null;
+    const contractRef = contract || contractSpec?.id || (typeof obj.contract === 'string' ? obj.contract : null);
+    let resolvedContractUri: string | null = prefetchedContractUri ?? null;
+
+    const resolveEnvelopeContract = async (
+      ref: string,
+      version: string | null,
+    ): Promise<{ readonly contract: ContractSpecification | null; readonly resolvedUri: string | null; readonly error?: string }> => {
+      if (contractSpec) {
+        return { contract: contractSpec, resolvedUri: prefetchedContractUri ?? contractSpec.uri ?? null };
+      }
+      const cRes = await this.uriResolver.fetchContract(ref, { version, env, cwd });
+      if (!cRes.ok || !cRes.contract) {
+        return { contract: null, resolvedUri: null, error: cRes.error };
+      }
+      return { contract: cRes.contract, resolvedUri: cRes.meta?.resolvedUri || null };
+    };
 
     if (detectedKind === 'request') {
       if (!isValidContractId(obj.contract)) errors.push(`Request envelope invalid "contract": "${String(obj.contract)}".`);
@@ -716,23 +749,29 @@ export class SpiValidator {
         }
       }
       if (typeof obj.op !== 'string' || !obj.op.trim()) errors.push('Request envelope missing non-empty string "op".');
+      const context = obj.context;
+      if (context && typeof context === 'object' && 'sessionBinding' in context) {
+        if (typeof context.sessionBinding !== 'string' || !/^[0-9a-f]{64}$/.test(context.sessionBinding)
+          || !('traceId' in context) || typeof context.traceId !== 'string' || !/^\d{13}_[0-9a-f]{32}$/.test(context.traceId)) {
+          errors.push('Malformed session proof or nonce.');
+        }
+      }
       if (contractRef) {
-        const cRes = await this.uriResolver.fetchContract(contractRef, {
-          version: typeof obj.contractVersion === 'string' ? obj.contractVersion : null,
-          env,
-          cwd,
-        });
-        if (!cRes.ok || !cRes.contract) {
-          errors.push(`Could not resolve contract "${contractRef}": ${cRes.error}`);
+        const resolved = await resolveEnvelopeContract(
+          contractRef,
+          typeof obj.contractVersion === 'string' ? obj.contractVersion : null,
+        );
+        if (!resolved.contract) {
+          errors.push(`Could not resolve contract "${contractRef}": ${resolved.error}`);
         } else {
-          resolvedContractUri = cRes.meta?.resolvedUri || null;
-          const opDef = cRes.contract.operations?.[String(obj.op)];
+          resolvedContractUri = resolved.resolvedUri;
+          const opDef = resolved.contract.operations?.[String(obj.op)];
           const models: Record<string, ContractModelDef> = {
-            ...(cRes.contract.$defs ?? {}),
-            ...(cRes.contract.models ?? {}),
+            ...(resolved.contract.$defs ?? {}),
+            ...(resolved.contract.models ?? {}),
           };
           if (!opDef) {
-            errors.push(`Operation "${String(obj.op)}" is not defined in ${cRes.contract.id}.`);
+            errors.push(`Operation "${String(obj.op)}" is not defined in ${resolved.contract.id}.`);
           } else if (opDef.inputSchema) {
             validatePayloadAgainstSchema(obj.params || {}, opDef.inputSchema, `params(${String(obj.op)})`, errors, models);
           }
@@ -751,16 +790,16 @@ export class SpiValidator {
           if (typeof errObj.message !== 'string') errors.push('Error response missing string error.message.');
         }
       } else if (contractRef && op) {
-        const cRes = await this.uriResolver.fetchContract(contractRef, { env, cwd });
-        if (!cRes.ok || !cRes.contract) errors.push(`Could not resolve contract "${contractRef}": ${cRes.error}`);
+        const resolved = await resolveEnvelopeContract(contractRef, null);
+        if (!resolved.contract) errors.push(`Could not resolve contract "${contractRef}": ${resolved.error}`);
         else {
-          resolvedContractUri = cRes.meta?.resolvedUri || null;
-          const opDef = cRes.contract.operations?.[op];
+          resolvedContractUri = resolved.resolvedUri;
+          const opDef = resolved.contract.operations?.[op];
           const models: Record<string, ContractModelDef> = {
-            ...(cRes.contract.$defs ?? {}),
-            ...(cRes.contract.models ?? {}),
+            ...(resolved.contract.$defs ?? {}),
+            ...(resolved.contract.models ?? {}),
           };
-          if (!opDef) errors.push(`Operation "${op}" is not defined in ${cRes.contract.id}.`);
+          if (!opDef) errors.push(`Operation "${op}" is not defined in ${resolved.contract.id}.`);
           else if (opDef.outputSchema) validatePayloadAgainstSchema(obj.result, opDef.outputSchema, `result(${op})`, errors, models);
         }
       }
@@ -770,24 +809,23 @@ export class SpiValidator {
       if (typeof obj.source !== 'string' || !obj.source.trim()) errors.push('Event envelope missing "source".');
       if (typeof obj.time !== 'string' || Number.isNaN(Date.parse(obj.time))) errors.push('Event envelope missing valid ISO-8601 "time".');
       if (contractRef) {
-        const cRes = await this.uriResolver.fetchContract(contractRef, {
-          version: typeof obj.contractVersion === 'string' ? obj.contractVersion : null,
-          env,
-          cwd,
-        });
-        if (!cRes.ok || !cRes.contract) errors.push(`Could not resolve contract "${contractRef}": ${cRes.error}`);
+        const resolved = await resolveEnvelopeContract(
+          contractRef,
+          typeof obj.contractVersion === 'string' ? obj.contractVersion : null,
+        );
+        if (!resolved.contract) errors.push(`Could not resolve contract "${contractRef}": ${resolved.error}`);
         else {
-          resolvedContractUri = cRes.meta?.resolvedUri || null;
-          const evList = cRes.contract.events || [];
+          resolvedContractUri = resolved.resolvedUri;
+          const evList = resolved.contract.events || [];
           const known = new Set(evList.map((e) => e.type));
           if (known.size > 0 && !known.has(String(obj.type))) {
-            errors.push(`Event type "${String(obj.type)}" is not declared by ${cRes.contract.id} (declared: ${[...known].join(', ')}).`);
+            errors.push(`Event type "${String(obj.type)}" is not declared by ${resolved.contract.id} (declared: ${[...known].join(', ')}).`);
           } else {
             const evSpec = evList.find((e) => e.type === String(obj.type));
             if (evSpec?.payload && obj.data !== undefined) {
               const models: Record<string, ContractModelDef> = {
-                ...(cRes.contract.$defs ?? {}),
-                ...(cRes.contract.models ?? {}),
+                ...(resolved.contract.$defs ?? {}),
+                ...(resolved.contract.models ?? {}),
               };
               validatePayloadAgainstSchema(obj.data, evSpec.payload, `event(${evSpec.type}).data`, errors, models);
             }
@@ -988,13 +1026,7 @@ export async function validateCapabilitiesManifest(
 
 export async function validateWireOrEventEnvelope(
   targetOrObj: string | Record<string, unknown>,
-  opts: {
-    readonly kind?: 'auto' | 'request' | 'response' | 'event' | string;
-    readonly contract?: string | null;
-    readonly op?: string | null;
-    readonly env?: NodeJS.ProcessEnv;
-    readonly cwd?: string;
-  } = {},
+  opts: EnvelopeValidateOptions = {},
 ): Promise<EnvelopeValidationResult> {
   return new SpiValidator({ env: opts.env ?? process.env, cwd: opts.cwd ?? process.cwd() }).envelope(targetOrObj, opts);
 }
