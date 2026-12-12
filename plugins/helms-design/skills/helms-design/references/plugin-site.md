@@ -11,6 +11,10 @@ Use [Harness SPI](https://harness-spi.helms.ai/) for a developer-facing product,
 
 For new plugins start with [Plugin Forge's scaffold](https://github.com/Helms-AI/plugin-forge/tree/main/templates/site). For existing plugins compare the target `site/` to the [canonical template](https://github.com/Helms-AI/plugin-site-template). The scaffold and Forge's own website are separate targets.
 
+## Shared landing page
+
+In `@helms-ai/ui` 0.19.3, `PluginSiteTemplate` keeps the install switcher and shows up to three configured capabilities in the [shared explorer](DESIGN.md#orange-and-motion). With no capabilities, the hero shows build details. Verify each numbered button, the orange path and the live explanation. Check the links to Capabilities, Quickstart and Releases. Preserve metadata, custom actions, the docs router and any product-specific guide or diagram.
+
 ## Compose a product guide
 
 1. Use the shared `Shell` with a skip link, product mark and version, documentation, real product routes, search, theme and source link. Keep `SiteHeader` and `SiteFooter` in the shell. Use release metadata from the build. Provide real links to docs, source and version information.

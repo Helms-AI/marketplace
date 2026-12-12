@@ -1,18 +1,21 @@
 ---
 name: helms-design
-description: Apply, recreate, or audit the Helms AI design system. Use for the helms.ai main website, plugin sites modeled on Harness SPI, or Helms styling in existing apps and consoles.
+description: Apply, recreate, or audit the Helms AI design system. Use for the helms.ai main website, plugin sites modeled on Harness SPI, standalone project websites, or Helms styling in existing apps and consoles.
 ---
 
 # Helms AI design system
 
-Choose the site type from the user's goal and the actual repository. Start with [DESIGN.md](references/DESIGN.md) for visual work, then read the matching guide and open its desktop and narrow references. Use the product's real content and interactions. Keep a review request read-only.
+Choose the site type from the user's goal and the actual repository. Start with [DESIGN.md](references/DESIGN.md) for visual work, then read the matching guide. Compare desktop and narrow layouts against the linked screenshots or a local preview of the project starter. Use the product's real content and interactions. Keep a review request read-only.
 
 | User goal or repository evidence | Guide and implementation |
 | --- | --- |
 | Main website, portfolio, project discovery, writing, or an explicitly requested helms.ai-style homepage. The main repo has `design/pages/`, `scripts/build.mjs` and tracked `public/`. | [Main website](references/main-site.md) · [helms.ai](https://helms.ai/) · static HTML partials, CSS and behavior from the UI kit |
 | Plugin homepage, quickstart, docs, examples, release or developer guide. Look for `site/plugin.site.json`, `site/deploy.config.json` and `site/src/App.tsx`. | [Plugin website](references/plugin-site.md) · [Harness SPI](https://harness-spi.helms.ai/) · React, Vite and the shared guide shell |
+| Standalone project homepage or walkthrough. Look for `website/project.site.json` or an independent build under `website/` or `site/`. | [Project websites](references/project-site.md) · use the starter for new sites and preserve existing apps. |
 
 **Harness SPI is the plugin reference.** For a request like “give this plugin the new helms.ai design,” use the plugin guide. Retain a working stock landing page for a styling-only task. Use the guide extension when recreating the Harness SPI page composition. Keep the main site's personal content, agent stage, news terminal and session bar on the main site. If the requested surface is an existing console or app, preserve its framework, routing and theme controller and apply the shared foundations only.
+
+For product sites, give the hero a visible orange signal at rest and connect motion to the visitor’s action. Use [the shared interaction patterns](references/DESIGN.md#orange-and-motion). Preserve any existing product diagram or interactive workbench.
 
 ## Before implementation
 

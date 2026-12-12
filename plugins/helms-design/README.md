@@ -1,11 +1,12 @@
 # Helms Design
 
-Use the [Helms Design skill](skills/helms-design/SKILL.md) to build a site or review an existing page. It includes two guides that share a design system and cover different layouts.
+Use the [Helms Design skill](skills/helms-design/SKILL.md) to build a site or review an existing page. It covers the main website, plugins and standalone project sites.
 
 | Site | Example request |
 | --- | --- |
 | [helms.ai](https://helms.ai) | “Use Helms Design to review this homepage against the main site guide. Check the navigation, typography and spacing on desktop and mobile.” |
 | Plugin site | “Use Helms Design to build this plugin homepage using [Harness SPI](https://harness-spi.helms.ai) as the reference. Check how visitors find the installation instructions.” |
+| [Standalone project](skills/helms-design/references/project-site.md) | “Use Helms Design to show how this project works with a feature explorer or command walkthrough. Check keyboard access and reduced motion.” |
 
 ## Install
 

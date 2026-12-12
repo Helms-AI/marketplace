@@ -1,14 +1,22 @@
 # Helms AI visual foundations
 
-One system serves two page types. The [main website](main-site.md) helps people discover work. A [plugin website](plugin-site.md) helps developers understand, try and install a product. Choose that purpose before arranging the page. Compare the [main reference](screens/home-desktop-dark.png) with the [plugin reference](screens/plugin-desktop-dark.png).
+The [main website](main-site.md) helps people discover work. A [plugin website](plugin-site.md) helps developers understand, try and install a product. A [project website](project-site.md) shows a product in use. Choose that purpose before arranging the page. Compare the [main reference](screens/home-desktop-dark.png) with the [plugin reference](screens/plugin-desktop-dark.png).
 
 ## Visual hierarchy
 
 - Start with the identity, a concise heading, a plain-language explanation and one filled action. A second, outlined action offers an alternative. Use direct verbs and real destinations. Keep labels, dates, versions and status readouts brief.
 - Use a dark navy canvas by default and a fully composed light theme. A fine 32px square grid sits behind the hero. Plain bands, aligned edges and thin dividing rules separate content below. Keep reading and code surfaces quiet.
-- Reserve the strongest blue fill for the primary action or a meaningful selected state. Use lighter blue text on dark surfaces. Orange marks keyboard focus and occasional signal nodes. Express state in text too.
+- Reserve the strongest blue fill for the primary action or a meaningful selected state. Use lighter blue text on dark surfaces. Use orange for the selected path, active step, copy feedback and keyboard focus. Express state in text too.
 - Use square controls, panels and cards. A software window, signal dot or brand icon can have its own geometry. Keep glow subtle and use the kit's hover and overlay effects. Avoid a stack of rounded, floating cards.
 - Give the hero visual a job. On the main site it introduces a body of work. On a plugin it explains the product's behavior. Use an existing interactive component or a product-specific illustration with a useful static state.
+
+## Orange and motion
+
+- Keep the 32px grid, blue primary action and legible two-tone heading. Give the selected path a visible orange endpoint on first paint. Use `--signal` for text and `--signal-node` with `--node-ring` for graphic markers. The light theme uses a darker text orange.
+- In `@helms-ai/ui` 0.19.3, `CapabilityExplorer` pairs an isometric blue stack with up to three capabilities. Pressing a numbered row sends a single signal down its path and updates the live explanation. Keep the full list available elsewhere. Preserve a product's existing illustration when it explains more, as Harness SPI does.
+- In the shared header, the rail follows actual scroll progress. Keep one rail, one theme switch and one product mark. Let the active installer and terminal prompt carry orange. Copy feedback follows a successful clipboard write. Offer manual selection on failure.
+- Use the token scale for hover, selection, signal and reveal. A guide edge can light on hover and keyboard focus. Run motion once on a meaningful change. Avoid perpetual traffic, decorative cursor trails and invented live states. Respect `prefers-reduced-motion` with a stationary route, selected text and all content visible.
+- Check what the installed UI package exports before using an enhancement. Preview changes against both the stock landing page and a customized consumer. Verify the actual package revision and screenshots before declaring a visual rollout complete.
 
 ## Source of truth
 
@@ -49,4 +57,4 @@ Use the published `--space-*` scale. Common steps are 4, 8, 12, 16, 24, 32, 48 a
 - Favor 120ms hover changes, 200ms state transitions and a maximum 1px lift on buttons. Keep signals tied to real actions. Reduced motion must expose all content immediately with still diagrams and legible selected states.
 - Compose shared atoms and molecules into domain sections, templates and route pages. Keep new product behavior local until a reusable contract is clear. Use the UI kit for shared controls and the plugin template for shared plugin page structure.
 
-The December 12, 2026 reference uses `@helms-ai/tokens` 0.15.2 and `@helms-ai/ui` 0.19.2. Plugins also use `@helms-ai/docs` 0.3.3. Recheck the target's lockfile. Use the [verification guide](visual-checks.md) for observed sizes and interaction states.
+The December 12, 2026 screenshots show `@helms-ai/tokens` 0.15.2 and `@helms-ai/ui` 0.19.2. The plugin reference also uses `@helms-ai/docs` 0.3.3. Check the target's lockfile and preview the 0.19.3 interactions separately. Use the [verification guide](visual-checks.md) for observed sizes and interaction states.

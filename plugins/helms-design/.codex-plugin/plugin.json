@@ -1,7 +1,7 @@
 {
   "name": "helms-design",
-  "version": "1.0.0",
-  "description": "Build and review Helms AI websites with separate design guides for helms.ai and plugin sites such as Harness SPI.",
+  "version": "1.1.0",
+  "description": "Build and review helms.ai, plugin sites such as Harness SPI and standalone project websites with the Helms AI design system.",
   "author": {
     "name": "Helms AI",
     "url": "https://helms.ai"
@@ -12,11 +12,12 @@
   "interface": {
     "displayName": "Helms Design",
     "logo": "./assets/icon.svg",
-    "shortDescription": "Build and review Helms AI’s main site and plugin sites",
+    "shortDescription": "Design the Helms AI main site, plugin sites and project sites",
     "developerName": "Helms AI",
     "defaultPrompt": [
       "Review this helms.ai page against the main site design guide.",
-      "Use the Harness SPI plugin site as a reference for this plugin homepage."
+      "Use the Harness SPI plugin site as a reference for this plugin homepage.",
+      "Design a standalone project homepage with a keyboard-accessible feature explorer."
     ]
   }
 }
