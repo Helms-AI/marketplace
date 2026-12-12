@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-12
+
+### Added
+
+- publish Helms Design and route plugin releases to Helms AI (#118) (fd85610)
+
 ## [1.50.10] - 2026-12-12
 
 ### Fixed
