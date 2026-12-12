@@ -5,7 +5,13 @@ export type TransportKind = 'static' | 'state' | 'exec' | 'ipc' | 'hybrid';
 export type RuntimeTransportKind = TransportKind | 'injected' | 'builtin' | (string & {});
 export type Cardinality = 'singleton' | 'collection' | 'pipeline';
 export type FailMode = 'fail-open' | 'fail-closed';
-export type PipelinePolicy = 'fail-fast-deny' | 'transform-chain' | 'first-match' | (string & {});
+export type PipelinePolicy =
+  | 'fail-fast-deny'
+  | 'parallel-fail-fast-deny'
+  | 'transform-chain'
+  | 'dlp-redact-chain'
+  | 'first-match'
+  | (string & {});
 export type CatalogMode = 'http-with-cache' | 'http-only' | 'local-only';
 export type NamespaceTier = 'core' | 'org' | 'domain' | 'local';
 export type ResolutionTier = 'injected' | 'env' | 'workspace' | 'user-binding' | 'auto-priority' | 'fallback';
@@ -14,6 +20,7 @@ export type SpiErrorCode =
   | 'INVALID_REQUEST'
   | 'INVALID_PARAMS'
   | 'UNSUPPORTED_OP'
+  | 'SESSION_MISMATCH'
   | 'TIMEOUT'
   | 'UNAVAILABLE'
   | 'PERMISSION_DENIED'
@@ -74,7 +81,18 @@ import type {
   AgentMessagingRoomsParams,
   AgentMessagingRoomsResult,
   AgentMessagingV1,
+  AgentMessagingV1AskParams,
+  AgentMessagingV1AskResult,
   AgentMessagingV1ErrorCode,
+  AgentMessagingV1InboxParams,
+  AgentMessagingV1InboxResult,
+  AgentMessagingV1MessageReceivedEvent,
+  AgentMessagingV1OutstandingResult,
+  AgentMessagingV1ReplyParams,
+  AgentMessagingV1ReplyResult,
+  AgentMessagingV1SendParams,
+  AgentMessagingV1SendResult,
+  AgentMessagingV1StatusResult,
   AgentMessagingWebhookVerifyParams,
   AgentMessagingWebhookVerifyResult,
   AgentSessionStatus,
@@ -182,7 +200,18 @@ export type {
   AgentMessagingRoomsParams,
   AgentMessagingRoomsResult,
   AgentMessagingV1,
+  AgentMessagingV1AskParams,
+  AgentMessagingV1AskResult,
   AgentMessagingV1ErrorCode,
+  AgentMessagingV1InboxParams,
+  AgentMessagingV1InboxResult,
+  AgentMessagingV1MessageReceivedEvent,
+  AgentMessagingV1OutstandingResult,
+  AgentMessagingV1ReplyParams,
+  AgentMessagingV1ReplyResult,
+  AgentMessagingV1SendParams,
+  AgentMessagingV1SendResult,
+  AgentMessagingV1StatusResult,
   AgentMessagingWebhookVerifyParams,
   AgentMessagingWebhookVerifyResult,
   AgentSessionStatus,
@@ -321,12 +350,16 @@ export interface ExecTransportConfig {
   readonly args?: readonly string[];
   readonly timeoutMs?: number;
   readonly env?: Record<string, string>;
+  readonly pool?: boolean;
+  readonly keepAliveMs?: number;
 }
 
 export type IpcProtocol = 'unix' | 'pipe' | 'http' | 'https' | 'mcp-bridge';
 
 export interface IpcTransportConfig {
   readonly protocol: IpcProtocol;
+  /** Require a session-scoped Unix socket and per-request proof. */
+  readonly sessionBound?: boolean;
   readonly socketPath?: string;
   readonly pipeName?: string;
   readonly endpoint?: string;
@@ -384,6 +417,7 @@ export interface HealthCheckResult {
   readonly ok: boolean;
   readonly status: 'healthy' | 'stale' | 'invalid';
   readonly reason?: string;
+  readonly degradedTransports?: readonly string[];
 }
 
 export interface ProviderEntry {
@@ -439,6 +473,8 @@ export type InjectedProvidersMap<TRegistry extends ContractRegistryMap<TRegistry
 };
 
 export interface WireRequestContext {
+  /** HMAC proof, never the session key. */
+  readonly sessionBinding?: string;
   readonly caller?: string;
   readonly workspace?: string | null;
   readonly traceId?: string;
@@ -607,6 +643,8 @@ export interface ExplainReport {
 }
 
 export interface TransportInvokeResult<TResult = unknown> {
+  /** Only transport-confirmed non-dispatch permits another attempt at a write. */
+  readonly notDispatched?: boolean;
   readonly ok: boolean;
   readonly transport?: RuntimeTransportKind;
   readonly result?: TResult;
@@ -694,6 +732,7 @@ export interface ContractJsonSchema {
   readonly properties?: Record<string, ContractJsonSchema>;
   readonly required?: readonly string[];
   readonly items?: ContractJsonSchema;
+  readonly maxItems?: number;
   readonly additionalProperties?: boolean | ContractJsonSchema;
   readonly oneOf?: readonly ContractJsonSchema[];
   readonly anyOf?: readonly ContractJsonSchema[];
@@ -755,6 +794,7 @@ export interface ContractOperationSpec {
   readonly required?: boolean;
   readonly feature?: string;
   readonly summary?: string;
+  readonly pipelinePolicy?: PipelinePolicy;
   readonly deprecated?: boolean;
   readonly deprecationMessage?: string;
   readonly errors?: readonly string[];
@@ -858,21 +898,35 @@ export interface TckSuite {
   readonly checks: readonly TckCheckSpec[];
 }
 
+export interface CapabilitiesProvidesEntry {
+  readonly contract: string;
+  readonly contractVersion?: string;
+  readonly contractUri?: string;
+  readonly id: string;
+  readonly name?: string;
+  readonly enabled?: boolean;
+  readonly priority?: number;
+  readonly stage?: string;
+  readonly features?: readonly string[];
+  readonly transports?: readonly string[];
+  readonly transport?: TransportKind | (string & {});
+  readonly entrypoint?: string;
+  readonly args?: readonly string[];
+  readonly descriptorFile?: string;
+  readonly static?: Record<string, unknown>;
+  readonly state?: StateTransportConfig;
+  readonly exec?: ExecTransportConfig;
+  readonly ipc?: IpcTransportConfig;
+  readonly opRouting?: Record<string, readonly string[]>;
+  readonly health?: ProviderHealthConfig;
+}
+
 export interface CapabilitiesManifest {
   readonly spiVersion: SpiVersion;
   readonly plugin: string;
   readonly version: string;
   readonly catalog?: string;
-  readonly provides?: ReadonlyArray<{
-    readonly contract: string;
-    readonly contractVersion?: string;
-    readonly contractUri?: string;
-    readonly id: string;
-    readonly priority?: number;
-    readonly stage?: string;
-    readonly features?: readonly string[];
-    readonly transports?: readonly string[];
-  }>;
+  readonly provides?: readonly CapabilitiesProvidesEntry[];
   readonly consumes?: ReadonlyArray<{
     readonly contract: string;
     readonly contractRange?: string;
