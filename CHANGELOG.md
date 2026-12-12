@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-12
+
+### Added
+
+- index Helms Design and Rulebook for Cursor (#121) (0b08796)
+
 ## [1.52.0] - 2026-12-12
 
 ### Added
