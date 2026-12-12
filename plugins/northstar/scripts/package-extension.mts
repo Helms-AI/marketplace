@@ -122,7 +122,7 @@ export function buildExtensionPackage(options: {
       name: 'northstar-bridge',
       version,
       protocol_version: 1 as const,
-      repository: 'ryanhelms/northstar',
+      repository: 'Helms-AI/northstar',
       release_tag: `v${version}`,
       type: 'subprocess' as const,
       default_mode: 'bridge' as const,
