@@ -4,8 +4,8 @@
   "author": {
     "name": "ryanhelms"
   },
-  "repository": "https://github.com/ryanhelms/harness-router",
-  "homepage": "https://github.com/ryanhelms/harness-router",
+  "repository": "https://github.com/Helms-AI/harness-router",
+  "homepage": "https://github.com/Helms-AI/harness-router",
   "keywords": [
     "routing",
     "llm-gateway",
