@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { helmsPackage } from '../core/types.mts';
 import { CrewFacade } from '../core/facade.mts';
 import { scrubSecrets } from '../core/pipeline.mts';
 import type {
@@ -24,7 +25,7 @@ import {
 export const CREW_CONTEXT_PROVIDER_ID = 'crew' as const;
 export const CREW_CONTEXT_CONTRACT_ID = 'context-provider@1' as const;
 export const CREW_CONTEXT_CONTRACT_VERSION = '1.0.0' as const;
-export const CREW_PLUGIN_VERSION = '0.2.1' as const;
+export const CREW_PLUGIN_VERSION = '0.2.2' as const;
 
 const PLUGIN_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
@@ -95,9 +96,9 @@ function buildContextCandidates(repoRoot: string, harness: string | null): reado
     workspace.hasDocsDir ? 'okf-docs' : null,
     workspace.hasRulesDir ? '.rules/' : null,
     workspace.hasVendorJson ? 'vendor.json' : null,
-    workspace.hasHelmsUi ? '@ryanhelms/ui' : null,
-    workspace.hasHelmsTokens ? '@ryanhelms/tokens' : null,
-    workspace.hasHelmsDocs ? '@ryanhelms/docs' : null,
+    workspace.hasHelmsUi ? helmsPackage(workspace.dependencies, 'ui') : null,
+    workspace.hasHelmsTokens ? helmsPackage(workspace.dependencies, 'tokens') : null,
+    workspace.hasHelmsDocs ? helmsPackage(workspace.dependencies, 'docs') : null,
     workspace.hasDesignMd ? 'DESIGN.md' : null,
   ].filter((x): x is string => x !== null);
 

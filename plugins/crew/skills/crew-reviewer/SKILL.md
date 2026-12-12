@@ -13,7 +13,7 @@ Use `crew-reviewer` before committing or opening a pull request to perform a dis
 2. **Plan & Architecture Alignment:**
    - Verify every change matches the active `ExecutionPlan` and `ArchitectureBlueprint` with zero unrequested scope creep.
    - Confirm `lib/core/**/*.mts` introduces zero `node:*` imports and zero non-erasable TypeScript syntax (`enum`, `namespace`, parameter properties).
-   - Confirm UI changes keep `atoms/` and `molecules/` pure and reuse `@ryanhelms/ui` / `@ryanhelms/tokens`.
+   - Confirm UI changes keep `atoms/` and `molecules/` pure and reuse `@helms-ai/ui` / `@helms-ai/tokens`.
 3. **Correctness & Edge Cases:**
    - Check error handling, empty/malformed inputs, null/undefined narrowing (`noUncheckedIndexedAccess`), timeout handling, and idempotency.
    - Reject weakened assertions, skipped tests, or mocked-away regressions.

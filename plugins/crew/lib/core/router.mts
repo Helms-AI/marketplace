@@ -49,7 +49,7 @@ export const ROLE_REGISTRY: Readonly<Record<RoleId, RoleDefinition>> = {
   designer: {
     id: 'designer',
     title: 'Visual & UX Designer (Claude Opus)',
-    summary: 'Always delegates to a guarded Claude Opus session leveraging Mobbin MCP, frontend-design, Hallmark, and @ryanhelms/tokens/ui.',
+    summary: 'Always delegates to a guarded Claude Opus session leveraging Mobbin MCP, frontend-design, Hallmark, and @helms-ai/tokens/ui.',
     backend: 'claude-opus-delegate',
     skillName: 'crew-designer',
     stageOrder: 1,

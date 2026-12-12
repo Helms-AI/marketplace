@@ -2,6 +2,7 @@
 // 100% browser-native strict TypeScript — zero Node imports.
 
 import { matchGlob } from './rules-compiler.mts';
+import { helmsPackage } from './types.mts';
 import type { ContextSignal, DesignMode, RoleId, WorkspaceSnapshot } from './types.mts';
 
 export interface SignalExtractor {
@@ -189,8 +190,8 @@ const stackMarkerExtractor: SignalExtractor = {
         roles: ['designer'],
         tags: ['helms-ui', 'tokens', 'atomic-design'],
         evidence: [
-          workspace.hasHelmsTokens ? '@ryanhelms/tokens' : null,
-          workspace.hasHelmsUi ? '@ryanhelms/ui' : null,
+          workspace.hasHelmsTokens ? helmsPackage(workspace.dependencies, 'tokens') : null,
+          workspace.hasHelmsUi ? helmsPackage(workspace.dependencies, 'ui') : null,
           workspace.hasDesignMd ? 'DESIGN.md' : null,
         ]
           .filter(Boolean)
@@ -240,7 +241,7 @@ export function inferDesignMode(prompt: string, workspace: WorkspaceSnapshot): D
   }
   if (
     /\b(bespoke|greenfield|marketing page|landing page|custom theme|\/hallmark)\b/i.test(prompt) &&
-    !/\b(@ryanhelms\/ui|helms|plugin site|console)\b/i.test(prompt)
+    !/\b(@(?:helms-ai|ryanhelms)\/ui|helms|plugin site|console)\b/i.test(prompt)
   ) {
     return 'bespoke-hallmark';
   }

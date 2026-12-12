@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RulebookStatusParams, RulebookStatusResult } from '../core/spi-contracts.mts';
-import type { WorkspaceSnapshot } from '../core/types.mts';
+import { helmsPackage, type WorkspaceSnapshot } from '../core/types.mts';
 import { createSpiClientContainer, type SpiClientContainer } from './spi-port.mts';
 
 function readJsonSafe(filePath: string): Record<string, unknown> | null {
@@ -103,9 +103,9 @@ export function probeWorkspace(repoDir: string, options: ProbeWorkspaceOptions =
   const gitPaths = options.includeGitStatus === false ? [] : probeGitTouchedPaths(absDir);
   const touchedPaths = [...new Set([...(options.extraTouchedPaths ?? []), ...gitPaths])];
 
-  const hasHelmsUi = dependencies.includes('@ryanhelms/ui');
-  const hasHelmsTokens = dependencies.includes('@ryanhelms/tokens');
-  const hasHelmsDocs = dependencies.includes('@ryanhelms/docs');
+  const hasHelmsUi = dependencies.includes(helmsPackage(dependencies, 'ui'));
+  const hasHelmsTokens = dependencies.includes(helmsPackage(dependencies, 'tokens'));
+  const hasHelmsDocs = dependencies.includes(helmsPackage(dependencies, 'docs'));
 
   return {
     repoName: typeof rootPkg?.['name'] === 'string' ? rootPkg['name'] : path.basename(absDir),
