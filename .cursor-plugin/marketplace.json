@@ -1,0 +1,21 @@
+{
+  "name": "helms-ai",
+  "owner": {
+    "name": "Helms AI"
+  },
+  "metadata": {
+    "description": "Helms AI plugins for Cursor."
+  },
+  "plugins": [
+    {
+      "name": "helms-design",
+      "source": "plugins/helms-design",
+      "description": "Build and review the Helms AI main website and plugin sites with separate design guides."
+    },
+    {
+      "name": "rulebook",
+      "source": "plugins/rulebook",
+      "description": "Manage shared rules and policies across coding clients."
+    }
+  ]
+}
