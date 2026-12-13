@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.74.0] - 2026-12-13
+
+### Added
+
+- deploy plugin-forge 0.13.0 (#172) (f0ab23d)
+  Vendors plugin-forge 0.13.0 (was 0.12.0) from Helms-AI/plugin-forge@c591255, built, tested and strict-validated by Helms-AI/plugin-forge CI (https://github.com/Helms-AI/plugin-forge/actions/runs/49164057915).
+
 ## [1.73.0] - 2026-12-13
 
 ### Added
