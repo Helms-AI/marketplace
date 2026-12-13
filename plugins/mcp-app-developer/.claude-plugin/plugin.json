@@ -6,7 +6,7 @@
     "name": "Ryan Helms",
     "email": "ryan@helms.ai"
   },
-  "repository": "https://github.com/ryanhelms/marketplace",
+  "repository": "https://github.com/Helms-AI/marketplace",
   "license": "MIT",
   "keywords": [
     "mcp",
@@ -16,5 +16,5 @@
     "knowledge",
     "documentation"
   ],
-  "homepage": "https://github.com/ryanhelms/marketplace"
+  "homepage": "https://github.com/Helms-AI/marketplace"
 }

@@ -5,13 +5,13 @@ Harness Router keeps ordinary requests in the calling harness, using its existin
 ## Install
 
 ```sh
-/plugin install harness-router --marketplace ryanhelms/marketplace
+/plugin install harness-router --marketplace Helms-AI/marketplace
 ```
 
 Or via the CLI:
 
 ```sh
-claude plugin marketplace add ryanhelms/marketplace
+claude plugin marketplace add Helms-AI/marketplace
 claude plugin install harness-router@ryanhelms
 ```
 

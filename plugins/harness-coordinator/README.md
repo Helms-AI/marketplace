@@ -7,7 +7,7 @@ A live board of the agent sessions running on this machine. It shows which sessi
 ## Install
 
 ```bash
-claude plugin marketplace add ryanhelms/marketplace
+claude plugin marketplace add Helms-AI/marketplace
 claude plugin install harness-coordinator@ryanhelms
 ```
 

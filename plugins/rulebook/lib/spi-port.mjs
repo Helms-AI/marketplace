@@ -599,7 +599,7 @@ function registerExecProviderDescriptor({
       path: scriptPath,
     },
     metadata: {
-      registeredBy: `ryanhelms/rulebook@${RULEBOOK_PKG.version}`,
+      registeredBy: `Helms-AI/rulebook@${RULEBOOK_PKG.version}`,
       registeredAt: new Date().toISOString(),
     },
   };
