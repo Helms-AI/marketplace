@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.63.2] - 2026-12-13
+
+### Fixed
+
+- deploy harness-spi-architect 0.4.2 (#142) (2d869d4)
+
 ## [1.63.1] - 2026-12-13
 
 ### Fixed
