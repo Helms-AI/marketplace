@@ -1,6 +1,6 @@
 ---
 name: helms-design
-description: Apply, recreate, or audit the Helms AI design system. Use for the helms.ai main website, plugin sites modeled on Harness SPI, standalone project websites, or Helms styling in existing apps and consoles.
+description: Apply or audit the Helms AI design system. Find approved logos, illustrations and interactive heroes, or use them as inspiration for new designs. Use for helms.ai, plugin and project sites, apps and consoles.
 ---
 
 # Helms AI design system
@@ -16,6 +16,10 @@ Choose the site type from the user's goal and the actual repository. Start with 
 **Harness SPI is the plugin reference.** For a request like “give this plugin the new helms.ai design,” use the plugin guide. Retain a working stock landing page for a styling-only task. Use the guide extension when recreating the Harness SPI page composition. Keep the main site's personal content, agent stage, news terminal and session bar on the main site. If the requested surface is an existing console or app, preserve its framework, routing and theme controller and apply the shared foundations only.
 
 For product sites, give the hero a visible orange signal at rest and connect motion to the visitor’s action. Use [the shared interaction patterns](references/DESIGN.md#orange-and-motion). Preserve any existing product diagram or interactive workbench.
+
+## Find approved artwork
+
+For logos, characters, backgrounds, social cards or motion, use the [asset discovery guide](references/design-assets.md). With access, search `Helms-AI/design-assets` on GitHub or the local clone at `~/GitHub/helms-ai/design-assets`. Start with the visual index and `manifest.json`. Look up an existing product by slug or find inspiration by subject and interaction. Without private access, use the target checkout and the public examples in the guide.
 
 ## Before implementation
 

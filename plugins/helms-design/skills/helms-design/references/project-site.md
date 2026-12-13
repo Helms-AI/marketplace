@@ -2,6 +2,10 @@
 
 Keep the public website separate from the product console. Inspect any existing `website/` or `site/` first. Preserve its framework, routes, content, deployment settings and custom interactions. Add shared components where they fit.
 
+## Find the project artwork
+
+Follow the [artwork guide](design-assets.md) to search `Helms-AI/design-assets` on GitHub with access or the clone at `~/GitHub/helms-ai/design-assets`. Check the project's `destination` mapping against its website checkout. Pair each lockup with its intended theme. For inspiration without private access, compare the change moving through [agentflow](https://agentflow.helms.ai/) with the isolated app on [sbx](https://sbx.helms.ai/). Give the new project its own product action and preserve its walkthrough.
+
 ## Start a new site
 
 Use [Helms-AI/project-site-template](https://github.com/Helms-AI/project-site-template) and its [adoption guide](https://github.com/Helms-AI/project-site-template/blob/main/docs/index.md). Adapt the [sample](https://github.com/Helms-AI/project-site-template/blob/main/project.site.json) to the project's real features, requirements, commands and links. Match `repository` to `Helms-AI/<slug>` and use a lowercase `slug`.

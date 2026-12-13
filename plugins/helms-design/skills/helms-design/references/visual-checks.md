@@ -9,6 +9,12 @@ These screenshots show the public sites on December 12, 2026 in Chromium at 1× 
 | 390 × 844 | [Dark](screens/home-mobile-dark.png) · [Light](screens/home-mobile-light.png) | [Dark](screens/plugin-mobile-dark.png) · [Light](screens/plugin-mobile-light.png) |
 | Desktop interactions | [Command palette](screens/home-search.png) | [Guide search](screens/plugin-search.png) · [Worked example](screens/plugin-example.png) · [Documentation](screens/plugin-docs.png) |
 
+## Check current artwork
+
+Use the [artwork guide](design-assets.md) to compare the rendered identity with the approved master. With access, search `Helms-AI/design-assets` on GitHub or `~/GitHub/helms-ai/design-assets` by slug. Check the manifest variant and SHA-256 for exact copies. For design inspiration or when the library is unavailable, compare current public pages and the target checkout. The screenshots above record an earlier revision.
+
+Inspect the favicon at its actual size, both header themes, the mobile crop and the shared-link preview. Exercise each hero action with the keyboard. Check the selected result with reduced motion, then the still poster with rendering unavailable. Confirm requests stay on public asset paths.
+
 ## What to compare
 
 1. Check the content hierarchy before measuring pixels. A main page opens with identity, discovery actions and a supporting visual. A plugin opens with versioned product identity, a task, a product demonstration and the shortest path to trying it.

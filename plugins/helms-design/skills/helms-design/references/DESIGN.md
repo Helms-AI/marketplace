@@ -2,6 +2,10 @@
 
 The [main website](main-site.md) helps people discover work. A [plugin website](plugin-site.md) helps developers understand, try and install a product. A [project website](project-site.md) shows a product in use. Choose that purpose before arranging the page. Compare the [main reference](screens/home-desktop-dark.png) with the [plugin reference](screens/plugin-desktop-dark.png).
 
+## Product identity
+
+Use the [artwork guide](design-assets.md) to search the approved collection in `Helms-AI/design-assets` on GitHub with access or at `~/GitHub/helms-ai/design-assets`. Inspect the matching symbol, wordmark and still before designing a scene. For inspiration, compare how [Agent Bus](https://agent-bus.helms.ai/) shows a message in transit and [Harness SPI](https://harness-spi.helms.ai/) shows characters inside a terminal. These public examples also work without the library.
+
 ## Visual hierarchy
 
 - Start with the identity, a concise heading, a plain-language explanation and one filled action. A second, outlined action offers an alternative. Use direct verbs and real destinations. Keep labels, dates, versions and status readouts brief.
