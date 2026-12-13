@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-13
+
+### Added
+
+- deploy rulebook 0.8.0 (#129) (ec2ebb9)
+  Vendors rulebook 0.8.0 (was 0.7.1) from Helms-AI/rulebook@b5f4ebd, built, tested and strict-validated by Helms-AI/rulebook CI (https://github.com/Helms-AI/rulebook/actions/runs/49051145467).
+
 ## [1.58.1] - 2026-12-12
 
 ### Fixed
