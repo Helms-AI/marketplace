@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.76.3] - 2026-12-13
+
+### Fixed
+
+- deploy agentflow 0.74.2 (#177) (783a513)
+  Vendors agentflow 0.74.2 (was 0.74.1) from Helms-AI/agentflow@75a69ec, built, tested and strict-validated by Helms-AI/agentflow CI (https://github.com/Helms-AI/agentflow/actions/runs/49173919743).
+
 ## [1.76.2] - 2026-12-13
 
 ### Fixed
