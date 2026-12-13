@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-13
+
+### Added
+
+- deploy harness-router 0.3.0 (#162) (ed54858)
+  Refresh the public thin wrapper and all six SHA-256 pins from Helms-AI/harness-router@d8aad2d715d5886efb241d28df021c6e181ade42.
+
 ## [1.66.1] - 2026-12-13
 
 ### Fixed
