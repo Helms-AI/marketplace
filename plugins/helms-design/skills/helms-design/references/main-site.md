@@ -4,6 +4,10 @@ Use this for a personal or organization homepage, its project discovery pages an
 
 [Live home](https://helms.ai/) · [Desktop](screens/home-desktop-dark.png) · [Tablet](screens/home-tablet-dark.png) · [Phone](screens/home-mobile-light.png) · [Palette](screens/home-search.png)
 
+## Match a project identity
+
+Use the [artwork guide](design-assets.md) and the product's `portfolio` mapping in `Helms-AI/design-assets` on GitHub with access or at `~/GitHub/helms-ai/design-assets`. Check the compact symbol under `design/open-source/` and the poster, badge and social preview under `design/identity/`. Keep the small symbol readable in a list. Use the larger scene where it can explain the project. For inspiration without library access, inspect the public [project directory](https://helms.ai/) and the current checkout.
+
 ## Compose the page
 
 1. **Navigation.** Put a focusable skip link first. Inside a sticky, translucent header place the small square brand mark and name, real navigation links, search and theme controls. Use the blue underline for the active page and a 1px divider. The reference has a 56px minimum bar plus its rule. Let it grow. The progress rail and section stops are useful on long pages.

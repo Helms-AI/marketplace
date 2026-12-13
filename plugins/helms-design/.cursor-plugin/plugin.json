@@ -1,7 +1,7 @@
 {
   "name": "helms-design",
   "displayName": "Helms Design",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Build and review helms.ai, plugin sites such as Harness SPI and standalone project websites with the Helms AI design system.",
   "author": {
     "name": "Helms AI"

@@ -4,6 +4,10 @@ Use [Harness SPI](https://harness-spi.helms.ai/) for a developer-facing product,
 
 [Desktop](screens/plugin-desktop-dark.png) · [Tablet](screens/plugin-tablet-light.png) · [Phone](screens/plugin-mobile-light.png) · [Worked example](screens/plugin-example.png) · [Search](screens/plugin-search.png) · [Docs](screens/plugin-docs.png)
 
+## Find the plugin artwork
+
+Look up the plugin slug with the [artwork guide](design-assets.md) in `Helms-AI/design-assets` on GitHub with access or at `~/GitHub/helms-ai/design-assets`. Compare the `destination` mapping with `site/public/identity/`. Check which variant belongs in the header, favicon and hero. For inspiration, follow the passenger interaction on [Agent Bus](https://agent-bus.helms.ai/) or the terminal interaction on [Harness SPI](https://harness-spi.helms.ai/). Both are public references when library access is unavailable.
+
 ## Choose the implementation
 
 - **Stock landing.** For a standard install-first site, keep `GuideSite` without an extension. It renders `PluginSiteTemplate` and uses the shared docs integration. Add a link or an action through `extraNavLinks`, `extraFooterLinks` or `heroExtraAction` when sufficient. Preserve the existing site for a styling-only request.
