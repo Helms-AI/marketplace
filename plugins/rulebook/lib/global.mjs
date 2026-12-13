@@ -2,6 +2,8 @@
 // anchored at ~/.config/rulebook/ (RULEBOOK_HOME / XDG_CONFIG_HOME/rulebook).
 
 import fs from 'node:fs';
+import { commitFiles } from './transaction.mjs';
+import { LIFECYCLE_FIELDS } from './governance.mjs';
 import path from 'node:path';
 import {
   parseFrontmatter,
@@ -20,9 +22,11 @@ import {
 import {
   GENERATED_PREFIX,
   buildAgentsMdInner,
+  commitCanonicalChange,
   generatedBanner,
   removeEmptyParentDirs,
   renderManagedBlock,
+  retireManagedBlock,
   resolveValidRulesWithOverrides,
   ruleTargetsHarness,
 } from './compiler.mjs';
@@ -62,7 +66,7 @@ function renderGlobalRootFile(absFile, inner, rootFileMode, sourceLabel) {
 }
 
 // Pure planning step for global-scope rules under ~/.config/rulebook/rules/.
-export function planGlobalProjections(env = process.env) {
+export function planGlobalProjections(env = process.env, change = null) {
   const globalHome = resolveGlobalHome(env);
   const rulesRoot = globalRulesDir(env);
   const harnessHomes = resolveHarnessHomes(env);
@@ -72,7 +76,7 @@ export function planGlobalProjections(env = process.env) {
   const hubOrder = Array.isArray(lock?.resolvedOrder) && lock.resolvedOrder.length > 0
     ? lock.resolvedOrder
     : (globalCfg.hubs || []).map((h) => h.name).filter(Boolean);
-  const rules = loadCanonicalRulesFromDir(rulesRoot, rulesRoot);
+  const rules = loadCanonicalRulesFromDir(rulesRoot, rulesRoot, change);
   const resolved = resolveValidRulesWithOverrides(rules, { hubOrder, lock });
 
   const errors = [...loaded.errors, ...resolved.errors];
@@ -298,7 +302,10 @@ export function planGlobalProjections(env = process.env) {
 
 // Sync (or check drift for) global-scope projections.
 export function syncGlobal({ check = false, force = false, env = process.env } = {}) {
-  const plan = planGlobalProjections(env);
+  return synchronizeGlobal(planGlobalProjections(env), { check, force, env });
+}
+
+function synchronizeGlobal(plan, { check = false, force = false, env, change = null }) {
 
   if (!plan.installed) {
     return {
@@ -341,6 +348,7 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
   const prevSet = new Set(prevManifest.files.map((p) => path.resolve(p)));
   const desiredFiles = [...plan.projections.keys()].map((p) => path.resolve(p)).sort();
   const desiredSet = new Set(desiredFiles);
+  const originals = new Map();
 
   const created = [];
   const updated = [];
@@ -351,6 +359,7 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
   for (const abs of desiredFiles) {
     const entry = plan.projections.get(abs);
     if (!fs.existsSync(abs)) {
+      originals.set(abs, null);
       created.push(abs);
       continue;
     }
@@ -359,8 +368,10 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
       conflicts.push(`${abs}: existing global file is a symlink (refusing to overwrite without --force)`);
       continue;
     }
-    const existing = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
-    if (existing === entry.content) {
+    const raw = fs.readFileSync(abs, 'utf8');
+    originals.set(abs, raw);
+    const existing = raw.replace(/\r\n/g, '\n');
+    if (existing === entry.content.replace(/\r\n/g, '\n')) {
       unchanged.push(abs);
       continue;
     }
@@ -379,6 +390,7 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
   }
 
   // Prune obsolete non-root global projections that belong to rulebook
+  const retired = new Map();
   const rootFiles = new Set([
     path.join(plan.harnessHomes.claude, 'CLAUDE.md'),
     path.join(plan.harnessHomes.claude, 'settings.json'),
@@ -389,11 +401,21 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
   ]);
   for (const oldAbs of prevManifest.files.map((p) => path.resolve(p))) {
     if (desiredSet.has(oldAbs)) continue;
-    if (rootFiles.has(oldAbs)) continue; // Never delete a user's global root files or settings.json
     if (!fs.existsSync(oldAbs)) continue;
     const stat = fs.lstatSync(oldAbs);
     if (stat.isSymbolicLink()) continue;
     const existing = fs.readFileSync(oldAbs, 'utf8');
+    originals.set(oldAbs, existing);
+    if (rootFiles.has(oldAbs)) {
+      if (oldAbs.endsWith('.md')) {
+        const remaining = retireManagedBlock(existing);
+        if (remaining !== null) {
+          retired.set(oldAbs, remaining);
+          updated.push(oldAbs);
+        }
+      }
+      continue;
+    }
     if (force || existing.includes(GENERATED_PREFIX) || existing.includes(POLICY_GENERATED_PREFIX)) {
       pruned.push(oldAbs);
     }
@@ -407,8 +429,9 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
       : {}),
   };
   const nextManifestContent = `${JSON.stringify(nextManifestObj, null, 2)}\n`;
-  const manifestChanged =
-    !fs.existsSync(manifestFile) || fs.readFileSync(manifestFile, 'utf8') !== nextManifestContent;
+  const manifestBefore = fs.existsSync(manifestFile) ? fs.readFileSync(manifestFile, 'utf8') : null;
+  originals.set(manifestFile, manifestBefore);
+  const manifestChanged = manifestBefore !== nextManifestContent;
   const hasChanges = created.length > 0 || updated.length > 0 || pruned.length > 0 || manifestChanged;
 
   if (conflicts.length > 0) {
@@ -429,24 +452,24 @@ export function syncGlobal({ check = false, force = false, env = process.env } =
   }
 
   if (!check) {
-    for (const abs of [...created, ...updated]) {
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, plan.projections.get(abs).content, 'utf8');
+    const desired = new Map();
+    const base = globalRulesDir(env);
+    if (change) {
+      const file = resolveInside(base, change.relPath);
+      originals.set(file, change.before);
+      desired.set(file, change.content);
     }
-    for (const oldAbs of pruned) {
-      if (fs.existsSync(oldAbs)) {
-        fs.unlinkSync(oldAbs);
-        removeEmptyParentDirs(path.dirname(oldAbs), [
-          plan.harnessHomes.claude,
-          path.join(plan.harnessHomes.claude, 'rules'),
-          path.join(plan.harnessHomes.claude, 'skills'),
-          plan.harnessHomes.antigravity,
-          path.join(plan.harnessHomes.antigravity, 'rules'),
-        ]);
-      }
+    for (const dest of [...created, ...updated]) {
+      desired.set(dest, retired.get(dest) ?? plan.projections.get(dest).content);
     }
-    fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
-    fs.writeFileSync(manifestFile, nextManifestContent, 'utf8');
+    for (const dest of pruned) desired.set(dest, null);
+    if (manifestChanged) desired.set(manifestFile, nextManifestContent);
+    commitFiles(desired, originals);
+    const boundaries = [...Object.values(plan.harnessHomes),
+      path.join(plan.harnessHomes.claude, 'rules'), path.join(plan.harnessHomes.claude, 'skills'),
+      path.join(plan.harnessHomes.antigravity, 'rules')];
+    for (const dest of pruned) removeEmptyParentDirs(path.dirname(dest), boundaries);
+    if (change?.content === null) removeEmptyParentDirs(path.dirname(resolveInside(base, change.relPath)), [base]);
   }
 
   return {
@@ -563,6 +586,7 @@ export function upsertGlobalRule({
   id,
   overrides,
   locked,
+  lifecycle,
   body,
   sync = true,
   force = false,
@@ -578,6 +602,12 @@ export function upsertGlobalRule({
   const cleanHarnesses = Array.isArray(harnesses) ? [...new Set(harnesses.map(String))] : [];
 
   const fmData = {};
+  const before = fs.existsSync(absPath) ? fs.readFileSync(absPath, 'utf8') : null;
+  const previous = before === null ? {} : parseFrontmatter(before).data;
+  for (const field of LIFECYCLE_FIELDS) {
+    const value = lifecycle?.[field] ?? previous[field];
+    if (value !== undefined) fmData[field] = value;
+  }
   if (id !== undefined && id !== '') fmData.id = id;
   if (description !== undefined && description !== '') fmData.description = description;
   fmData.mode = mode;
@@ -608,11 +638,10 @@ export function upsertGlobalRule({
     alwaysQuoteKeys: new Set(['description', 'paths', 'overrides']),
   });
   const cleanBody = String(body ?? '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
-  fs.mkdirSync(path.dirname(absPath), { recursive: true });
-  const existed = fs.existsSync(absPath);
-  fs.writeFileSync(absPath, `${fm}\n${cleanBody}\n`, 'utf8');
-
-  const syncResult = sync ? syncGlobal({ check: false, force, env }) : null;
+  const existed = before !== null;
+  const change = { relPath, before, content: `${fm}\n${cleanBody}\n` };
+  const syncResult = sync ? synchronizeGlobal(planGlobalProjections(env, change), { force, env, change }) : null;
+  if (!sync) commitCanonicalChange(globalRulesDir(env), change);
   return {
     ok: syncResult ? syncResult.ok : true,
     scope: 'global',
@@ -639,10 +668,9 @@ export function removeGlobalRule(name, { sync = true, env = process.env } = {}) 
     };
   }
 
-  fs.unlinkSync(absPath);
-  removeEmptyParentDirs(path.dirname(absPath), [rulesRoot]);
-
-  const syncResult = sync ? syncGlobal({ check: false, env }) : null;
+  const change = { relPath, before: fs.readFileSync(absPath, 'utf8'), content: null };
+  const syncResult = sync ? synchronizeGlobal(planGlobalProjections(env, change), { env, change }) : null;
+  if (!sync) commitCanonicalChange(rulesRoot, change);
   return {
     ok: syncResult ? syncResult.ok : true,
     scope: 'global',
@@ -715,7 +743,7 @@ export function auditGlobal(env = process.env) {
 
   let drift = null;
   if (plan.installed && plan.errors.length === 0) {
-    drift = syncGlobal({ check: true, env });
+    drift = synchronizeGlobal(plan, { check: true, env });
     if (!drift.inSync && drift.conflicts.length === 0) {
       findings.push({
         severity: 'warning',

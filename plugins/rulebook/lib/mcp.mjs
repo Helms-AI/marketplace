@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { simulateRules, inspectImpact } from './analysis.mjs';
 import {
   applySync,
   initRepo,
@@ -196,6 +197,14 @@ function attachOptimizationHints(
 }
 
 function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
+  const lifecycleProperties = {
+    owner: { type: 'string' }, rationale: { type: 'string' },
+    status: { type: 'string', enum: ['active', 'deprecated'] },
+    review_after: { type: 'string' }, expires_at: { type: 'string' },
+    requires: { type: 'array', items: { type: 'string' } },
+    conflicts_with: { type: 'array', items: { type: 'string' } },
+    supersedes: { type: 'array', items: { type: 'string' } },
+  };
   const repoPathProp = {
     type: 'string',
     description: 'Absolute or relative path to the target repository (defaults to current workspace root; ignored when scope is "global").',
@@ -520,6 +529,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           paths: { type: 'array', items: { type: 'string' } },
           harnesses: { type: 'array', items: { type: 'string', enum: VALID_HARNESSES } },
           priority: { type: 'integer' },
+          ...lifecycleProperties,
           id: { type: 'string' },
           overrides: {
             type: 'string',
@@ -542,7 +552,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: a.description,
             paths: a.paths,
             harnesses: a.harnesses,
-            priority: a.priority,
+            priority: a.priority, lifecycle: a,
             id: a.id,
             overrides: a.overrides,
             locked: a.locked,
@@ -565,7 +575,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           description: a.description,
           paths: a.paths,
           harnesses: a.harnesses,
-          priority: a.priority,
+          priority: a.priority, lifecycle: a,
           id: a.id,
           overrides: a.overrides,
           locked: a.locked,
@@ -646,6 +656,30 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
         if ((a.scope ?? 'project') === 'global') return auditGlobalRepo(env);
         return auditRepo(resolveTargetRepo(a, defaultCwd), { env });
       },
+    },
+    {
+      name: 'rules_simulate',
+      description: 'Estimate applicability for a harness, paths, task description, and explicitly requested rule IDs. Topic matches are candidates.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['harness'],
+        properties: {
+          repo_path: repoPathProp, scope: scopeProp, harness: { type: 'string', enum: VALID_HARNESSES },
+          files: { type: 'array', items: { type: 'string' } }, task: { type: 'string' },
+          requested: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      handler: (a) => simulateRules(a.scope === 'global' ? null : resolveTargetRepo(a, defaultCwd), {
+        harness: a.harness, files: a.files ?? [], task: a.task ?? '', requested: a.requested ?? [],
+      }, env),
+    },
+    {
+      name: 'rules_impact',
+      description: 'List local consumers of a hub rule across registered workspaces and global scope, with overrides and projected destinations.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['hub'],
+        properties: { repo_path: repoPathProp, hub: { type: 'string' }, rule: { type: 'string' } },
+      },
+      handler: (a) => inspectImpact(resolveTargetRepo(a, defaultCwd), { hub: a.hub, rule: a.rule }, env),
     },
     {
       name: 'rules_explain',
@@ -973,6 +1007,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           paths: { type: 'array', items: { type: 'string' } },
           harnesses: { type: 'array', items: { type: 'string', enum: VALID_HARNESSES } },
           priority: { type: 'integer' },
+          ...lifecycleProperties,
           id: { type: 'string' },
           overrides: {
             type: 'string',
@@ -1036,7 +1071,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           description: a.description,
           paths: a.paths,
           harnesses: a.harnesses,
-          priority: a.priority,
+          priority: a.priority, lifecycle: a,
           id: a.id,
           overrides: a.overrides,
           locked: a.locked,

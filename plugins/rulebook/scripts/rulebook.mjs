@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { simulateRules, inspectImpact } from '../lib/analysis.mjs';
 import {
   applySync,
   initRepo,
@@ -140,6 +141,15 @@ function splitCsv(val) {
   return String(val).split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+function lifecycleOptions(flags) {
+  return {
+    owner: flags.owner, status: flags.status, rationale: flags.rationale,
+    review_after: flags['review-after'], expires_at: flags['expires-at'],
+    requires: splitCsv(flags.requires), conflicts_with: splitCsv(flags['conflicts-with']),
+    supersedes: splitCsv(flags.supersedes),
+  };
+}
+
 function printJson(value, ok = true) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
   if (!ok) process.exitCode = 1;
@@ -164,9 +174,12 @@ function usage() {
       '  rulebook sync [--global | --repo <dir>] [--check] [--force]',
       '  rulebook check [--global | --repo <dir>]',
       '  rulebook audit [--global | --repo <dir>]',
+      '  rulebook simulate --harness <id> [--repo <dir> | --global] [--file <path>...] [--task <text>] [--rule <slug>]',
+      '  rulebook impact --hub <name> [--rule <slug-or-path>] [--repo <dir>]',
       '  rulebook optimize [rules|storage|hubs|policies|apply] [--global] [--repo <path-or-name>...] [--directory <dir>...] [--hub <name>...] [--staged] [--check] [--safe-only] [--action <id>...] [--dry-run]',
       '  rulebook list [--global | --repo <dir>]',
       '  rulebook read <name> [--global | --repo <dir>]',
+      '  Rule metadata for upsert and hub store: --owner, --rationale, --status, --review-after, --expires-at, --requires, --conflicts-with, --supersedes',
       '  rulebook upsert <name> --mode <always|glob|on-demand|manual> [--global | --repo <dir>] [--description <text>] [--path <glob>...] [--overrides <hub/path>] [--locked] [--harness <name>...] [--priority <n>] [--body <text> | --body-stdin]',
       '  rulebook remove <name> [--global | --repo <dir>]',
       '  rulebook migrate [--repo <dir>] [--apply] [--remove-legacy] [--harnesses ...]',
@@ -363,6 +376,7 @@ async function handleHubCli(rest) {
       priority: flags.priority !== undefined ? Number.parseInt(String(flags.priority), 10) : undefined,
       id: flags.id,
       overrides: flags.overrides,
+      lifecycle: lifecycleOptions(flags),
       locked: flags.locked !== undefined ? Boolean(flags.locked) : undefined,
       body,
       pack: Array.isArray(flags.pack) ? flags.pack[0] : flags.pack ?? null,
@@ -627,6 +641,21 @@ async function main() {
   const isGlobal = Boolean(flags.global);
   const repoRoot = flags.repo ? resolveRepoRoot(flags.repo) : resolveRepoRoot(process.cwd());
 
+  if (cmd === 'simulate') {
+    if (flags.harness?.length !== 1 || typeof flags.harness[0] !== 'string') throw new Error('Specify exactly one --harness');
+    const result = await simulateRules(isGlobal ? null : repoRoot, {
+      harness: flags.harness[0], files: flags.file ?? [], task: flags.task ?? '', requested: flags.rule ? [flags.rule] : [],
+    });
+    printJson(result, result.ok);
+    return;
+  }
+  if (cmd === 'impact') {
+    if (typeof flags.hub !== 'string') throw new Error('Specify --hub <name>');
+    const result = await inspectImpact(repoRoot, { hub: flags.hub, rule: flags.rule });
+    printJson(result, result.ok);
+    return;
+  }
+
   if (cmd === 'status') {
     printJson(getRulebookStatus(repoRoot), true);
     return;
@@ -797,6 +826,7 @@ async function main() {
       priority: flags.priority !== undefined ? Number.parseInt(String(flags.priority), 10) : undefined,
       id: flags.id,
       overrides: flags.overrides,
+      lifecycle: lifecycleOptions(flags),
       locked: flags.locked !== undefined ? Boolean(flags.locked) : undefined,
       body,
       sync: !flags['no-sync'],
