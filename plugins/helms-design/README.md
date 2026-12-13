@@ -1,5 +1,7 @@
 # Helms Design
 
+![One design system for Helms AI sites. A design board shows type, color swatches and layout guides.](assets/helms-design.png)
+
 Use the [Helms Design skill](skills/helms-design/SKILL.md) to build a site or review an existing page. It covers the main website, plugins and standalone project sites.
 
 | Site | Example request |
