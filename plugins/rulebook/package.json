@@ -1,6 +1,6 @@
 {
   "name": "rulebook",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Canonical cross-harness rules manager and provider reference MCP server for Claude Code, OpenAI Codex, and Google Antigravity.",
@@ -23,7 +23,16 @@
     "dev:check": "node tools/dev.mjs check",
     "dev:claude": "node tools/dev.mjs claude",
     "dev:codex": "node tools/dev.mjs codex",
-    "dev:antigravity": "node tools/dev.mjs antigravity"
+    "dev:antigravity": "node tools/dev.mjs antigravity",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:typed": "node --experimental-strip-types --test test/*.test.mts",
+    "coverage": "c8 node --experimental-strip-types --test test/*.test.mjs test/*.test.mts && node --experimental-strip-types tools/check-coverage.mts",
+    "build:runtime": "tsc -p tsconfig.runtime.json"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "c8": "12.0.0",
+    "typescript": "5.9.3"
+  }
 }

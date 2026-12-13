@@ -80,10 +80,11 @@ Clone this repository (or copy `plugins/rulebook` from `ryanhelms/marketplace`) 
 
 Zero external dependencies, launched over stdio (`node scripts/rulebook.mjs mcp`):
 
-- **Resources (`16`)**: `rulebook://docs/index` and `rulebook://docs/{claude,codex,antigravity}/<topic>` backed by `references/`.
-- **33 MCP Tools**:
+- **Resources (`17`, including `ui://rulebook/dashboard.html`)**: `rulebook://docs/index` and `rulebook://docs/{claude,codex,antigravity}/<topic>` backed by `references/`.
+- **37 MCP Tools**:
+  - **Dashboard tools**: `rulebook_open_dashboard`, `rulebook_dashboard_watch`.
   - **Reference tools**: `docs_list`, `docs_read`, `docs_search`, `docs_matrix`.
-  - **Rule, provenance, bootstrap & migration tools** (project + global scopes): `rules_status`, `rules_init`, `rules_list`, `rules_read`, `rules_upsert`, `rules_remove`, `rules_sync`, `rules_audit`, `rules_explain`, `rules_migrate`, `rules_migrate_config`, `rules_bootstrap`, `rules_adopt`, `rules_absorb`, `rules_restore`.
+  - **Rule, provenance, bootstrap & migration tools** (project + global scopes): `rules_status`, `rules_init`, `rules_list`, `rules_read`, `rules_upsert`, `rules_remove`, `rules_sync`, `rules_audit`, `rules_simulate`, `rules_impact`, `rules_explain`, `rules_migrate`, `rules_migrate_config`, `rules_bootstrap`, `rules_adopt`, `rules_absorb`, `rules_restore`.
   - **Policy tools**: `policy_manage`.
   - **Multi-hub & inheritance tools**: `hub_init`, `hub_extend`, `hub_register`, `hub_browse`, `hub_store`, `hub_subscribe`, `hub_sync`.
   - **Optimization & wizard tools**: `optimize`, `optimize_rules`, `optimize_rule_storage`, `optimize_hubs`, `optimize_policies`, `optimize_apply`.
@@ -102,6 +103,8 @@ node scripts/rulebook.mjs hub init ~/GitHub/my-org/plugins-rules --name plugins-
 node scripts/rulebook.mjs hub subscribe --hub plugins-hub --packs base
 node scripts/rulebook.mjs hub subscribe --hub web-hub --packs cloudflare
 node scripts/rulebook.mjs explain
+node scripts/rulebook.mjs simulate --harness codex --file site/src/App.tsx
+node scripts/rulebook.mjs impact --hub org-base
 node scripts/rulebook.mjs config migrate --apply
 node scripts/rulebook.mjs sync --check
 node scripts/rulebook.mjs audit
