@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.76.1] - 2026-12-13
+
+### Fixed
+
+- use Helms-AI sources in marketplace plugins (#175) (93a0ccb)
+
 ## [1.76.0] - 2026-12-13
 
 ### Added
