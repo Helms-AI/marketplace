@@ -227,7 +227,7 @@ not a copy of it.
 ## Develop
 
 The source lives in the private
-`ryanhelms/mcp-app-developer` repository (plugin at the root, site in `site/`, OKF docs in `docs/`). `@helms-ai/mcp-kit` and `@helms-ai/okf` come from
+`Helms-AI/mcp-app-developer` repository (plugin at the root, site in `site/`, OKF docs in `docs/`). `@helms-ai/mcp-kit` and `@helms-ai/okf` come from
 GitHub Packages, so install from the workspace root with a token that has
 `read:packages`:
 
