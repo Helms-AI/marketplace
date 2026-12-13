@@ -1,20 +1,22 @@
 // @ts-check
-/** @import {Lifecycle, DependencyRule, RuleChecks} from './governance-contracts.mts' */
+/** @import {Candidate} from './frontmatter-contracts.mjs' */
+/** @import {Lifecycle, DependencyRule, RuleChecks} from './governance-contracts.mjs' */
+/** @type {readonly (keyof Lifecycle)[]} */
 export const LIFECYCLE_FIELDS = [
   'owner', 'rationale', 'status', 'review_after', 'expires_at', 'requires', 'conflicts_with', 'supersedes',
 ];
 
-/** @param {Lifecycle} meta @param {string} source @returns {string[]} */
+/** @param {Lifecycle | Candidate<Lifecycle>} meta @param {string} source @returns {string[]} */
 export function validateLifecycle(meta, source) {
   const errors = [];
   for (const [key, value] of [['owner', meta.owner], ['rationale', meta.rationale]]) {
     if (value !== undefined && (typeof value !== 'string' || !value.trim())) errors.push(`${source}: invalid ${key}`);
   }
-  if (meta.status !== undefined && !['active', 'deprecated'].includes(meta.status)) errors.push(`${source}: invalid status`);
+  if (meta.status !== undefined && meta.status !== 'active' && meta.status !== 'deprecated') errors.push(`${source}: invalid status`);
   for (const [key, value] of [['review_after', meta.review_after], ['expires_at', meta.expires_at]]) {
     if (value === undefined) continue;
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-        !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
+    const timestamp = typeof value === 'string' && value.length === 10 ? Date.parse(value) : NaN;
+    if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== value + 'T00:00:00.000Z') {
       errors.push(`${source}: ${key} must be a valid YYYY-MM-DD date`);
     }
   }

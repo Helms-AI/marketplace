@@ -1,10 +1,19 @@
+/** @import * as D from './dashboard-contracts.mjs' */
+/** @import * as View from './dashboard-views.mjs' */
+import {configList,configText} from './config-decode.mjs';
+import {catalogFor} from './hub-catalog.mjs';
+import {openHubTarget} from './hub-target.mjs';
+import {readDocument} from './hub-decode.mjs';
+import {validatePolicyDocument} from './policy.mjs';
+const configTexts=configList(configText);
+
 // Rulebook Network Graph Aggregator & Zero-Dependency Local Browser Dashboard Server.
 // Powers both the SEP-1865 MCP App (`ui://rulebook/dashboard.html` via `rulebook_open_dashboard`)
 // and the standalone browser view (`node scripts/rulebook.mjs dashboard`).
 
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
+import {homeWorkspaces} from './workspace-scan.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -23,16 +32,15 @@ import {
 import { syncGlobal } from './global.mjs';
 import {
   explainRules,
-  listHubCatalog,
   listHubs,
   parseHubLocator,
   pullHubRules,
-  readHubRule,
 } from './hub.mjs';
+import { optimizeHubs } from './optimizers/hubs-optimizer.mjs';
 import { applyOptimizations, optimizeAll } from './optimizer.mjs';
 import { loadCanonicalPolicies } from './policy.mjs';
 import { loadMachineRegistry } from './registry.mjs';
-import { detectActiveHarnesses } from './spi-port.mjs';
+import { detectActiveHarnesses } from './spi-discovery.mjs';
 import { createPluginSourceWatcher, inspectDashboardBundleHtml } from './hot-reload.mjs';
 import { computeSnapshotRevision, createRulebookWatchBus } from './watcher.mjs';
 
@@ -40,6 +48,7 @@ const PLUGIN_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const RULEBOOK_DASHBOARD_URI = 'ui://rulebook/dashboard.html';
 export const MCP_APP_MIME = 'text/html;profile=mcp-app';
 
+/** @type {Readonly<Record<string,string>>} */
 const HARNESS_LABELS = Object.freeze({
   claude: 'Claude Code',
   codex: 'OpenAI Codex',
@@ -57,13 +66,14 @@ const HARNESS_LABELS = Object.freeze({
  * @returns {string}
  */
 export function loadDashboardHtml(env = process.env) {
-  const customPath = env?.RULEBOOK_DASHBOARD_HTML ? path.resolve(env.RULEBOOK_DASHBOARD_HTML) : null;
+  const customPath = env?.['RULEBOOK_DASHBOARD_HTML'] ? path.resolve(env['RULEBOOK_DASHBOARD_HTML']) : null;
   const target = customPath && fs.existsSync(customPath)
     ? customPath
     : path.join(PLUGIN_ROOT, 'assets', 'dashboard.html');
   return fs.readFileSync(target, 'utf8');
 }
 
+/** @param {NodeJS.ProcessEnv} [env] @returns {import('./hot-reload-contracts.mjs').BundleRevision} */
 export function loadDashboardBundleState(env = process.env) {
   try {
     return inspectDashboardBundleHtml(loadDashboardHtml(env));
@@ -72,6 +82,7 @@ export function loadDashboardBundleState(env = process.env) {
   }
 }
 
+/** @param {string|null} remote @param {string|null} [localPath] @returns {string} */
 function inferOrgFromRemote(remote, localPath = null) {
   if (remote) {
     const loc = parseHubLocator(remote);
@@ -82,16 +93,18 @@ function inferOrgFromRemote(remote, localPath = null) {
     const parts = path.resolve(localPath).split(path.sep).filter(Boolean);
     const ghIdx = parts.lastIndexOf('GitHub');
     if (ghIdx !== -1 && parts[ghIdx + 1] && parts[ghIdx + 2]) {
-      return parts[ghIdx + 1];
+      return parts[ghIdx + 1] ?? 'local';
     }
   }
   return 'local';
 }
 
+/** @param {D.SnapshotOptions} [options] @returns {string[]} */
 function discoverRulebookWorkspaces({ defaultCwd = process.cwd(), scanDirs = [], env = process.env } = {}) {
   /** @type {Set<string>} */
   const found = new Set();
 
+  /** @param {string} candidate */
   const tryAdd = (candidate) => {
     if (!candidate) return;
     try {
@@ -108,54 +121,44 @@ function discoverRulebookWorkspaces({ defaultCwd = process.cwd(), scanDirs = [],
   if (activeRepo) tryAdd(activeRepo);
 
   const reg = loadMachineRegistry(env, { pruneMissing: true });
-  for (const ws of Object.values(reg.workspaces || {})) {
+  for (const ws of Object.values(reg.workspaces)) {
     if (ws?.repoRoot) tryAdd(ws.repoRoot);
   }
 
-  for (const dir of scanDirs || []) {
+  for (const dir of scanDirs) {
     tryAdd(dir);
   }
 
-  // On the real user home (when RULEBOOK_HOME isn't sandboxed to /tmp), do a fast O(1)-depth check of ~/GitHub/{*,*/*}
-  if (!env.RULEBOOK_HOME) {
-    const home = path.resolve(env.HOME || env.USERPROFILE || os.homedir());
-    const ghRoot = path.join(home, 'GitHub');
-    if (fs.existsSync(ghRoot)) {
-      try {
-        for (const l1 of fs.readdirSync(ghRoot, { withFileTypes: true })) {
-          if (!l1.isDirectory() || l1.name.startsWith('.')) continue;
-          const p1 = path.join(ghRoot, l1.name);
-          tryAdd(p1);
-          try {
-            for (const l2 of fs.readdirSync(p1, { withFileTypes: true })) {
-              if (!l2.isDirectory() || l2.name.startsWith('.')) continue;
-              tryAdd(path.join(p1, l2.name));
-            }
-          } catch {
-            // ignore permission errors
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-  }
-
+  for(const dir of homeWorkspaces(env)) tryAdd(dir);
   return [...found].sort((a, b) => a.localeCompare(b));
+}
+
+/** @typedef {Omit<View.RuleView,'id'|'originKind'|'originName'|'org'|'sourceUri'|'relPath'>} RuleDetails */
+/** @param {import('./transports/snapshot-contracts.mjs').SnapshotRule} r @returns {RuleDetails} */
+function ruleDetails(r) {
+  const {body, frontmatter} = r;
+  return {
+    mode: typeof frontmatter.mode === 'string' ? frontmatter.mode : 'always',
+    locked: Boolean(r.locked),
+    overrides: typeof frontmatter.overrides === 'string' ? frontmatter.overrides : null,
+    paths: configTexts(frontmatter.paths) ? frontmatter.paths : [],
+    harnesses: configTexts(frontmatter.harnesses) ? frontmatter.harnesses : null,
+    priority: typeof frontmatter.priority === 'number' ? frontmatter.priority : 50,
+    description: typeof frontmatter.description === 'string' ? frontmatter.description : '',
+    bytes: r.bytes,
+    lines: r.lines,
+    estimatedTokens: Math.ceil(r.bytes / 4),
+    body,
+    frontmatter,
+  };
 }
 
 /**
  * Build the complete live Rulebook Network Graph & Dashboard payload across hubs, packs,
  * canonical rules, executable policies, global & project workspaces, and harness projections.
  *
- * @param {{
- *   defaultCwd?: string,
- *   initialTab?: 'network' | 'hubs' | 'rules' | 'workspaces',
- *   focusHub?: string | null,
- *   initialSearch?: string,
- *   scanDirs?: string[],
- *   env?: NodeJS.ProcessEnv,
- * }} [options]
+ * @param {D.SnapshotOptions} [options]
+ * @returns {D.Snapshot}
  */
 export function buildRulebookDashboardSnapshot({
   defaultCwd = process.cwd(),
@@ -171,23 +174,24 @@ export function buildRulebookDashboardSnapshot({
   const hubsListed = listHubs(env);
   const workspacePaths = discoverRulebookWorkspaces({ defaultCwd, scanDirs, env });
 
-  /** @type {Array<Object>} */
+  /** @type {View.GraphNode[]} */
   const nodes = [];
-  /** @type {Array<Object>} */
+  /** @type {View.GraphEdge[]} */
   const edges = [];
   const edgeKeys = new Set();
 
-  const addEdge = (from, to, kind, label = '', meta = {}) => {
+  /** @param {string} from @param {string} to @param {View.EdgeKind} kind @param {string} [label] */
+  const addEdge = (from, to, kind, label = '') => {
     const key = `${from}::${to}::${kind}`;
     if (edgeKeys.has(key)) return;
     edgeKeys.add(key);
-    edges.push({ id: key, from, to, kind, label, ...meta });
+    edges.push({ id: key, from, to, kind, label });
   };
 
   // 1. Collect all known hubs (registered + referenced in global/project subscriptions)
   /** @type {Map<string, { name: string, path: string | null, remote: string | null, transport: string, isDefault: boolean, commit: string | null }>} */
   const hubSpecs = new Map();
-  for (const h of hubsListed.hubs || []) {
+  for (const h of hubsListed.hubs) {
     hubSpecs.set(h.name, {
       name: h.name,
       path: h.path || null,
@@ -197,8 +201,8 @@ export function buildRulebookDashboardSnapshot({
       commit: h.commit || null,
     });
   }
-  for (const sub of globalLoaded.config.global?.hubs || []) {
-    if (sub?.name && !hubSpecs.has(sub.name)) {
+  for (const sub of globalLoaded.config.global.hubs) {
+    if (sub.name && !hubSpecs.has(sub.name)) {
       hubSpecs.set(sub.name, {
         name: sub.name,
         path: sub.path || null,
@@ -210,21 +214,37 @@ export function buildRulebookDashboardSnapshot({
     }
   }
 
-  /** @type {Array<Object>} */
+  /** @type {View.HubView[]} */
   const hubsCatalog = [];
-  /** @type {Array<Object>} */
+  /** @type {View.RuleView[]} */
   const allRules = [];
-  /** @type {Array<Object>} */
+  /** @type {View.PolicyView[]} */
   const allPolicies = [];
   /** @type {Map<string, string>} */
   const ruleNodeByHubRel = new Map();
+  const packIds = new Set();
+  /** @type {Map<string,import('./config-contracts.mjs').CanonicalRule[]>} */
+  const localHubRules = new Map();
 
   for (const spec of [...hubSpecs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
     const target = spec.path && fs.existsSync(spec.path) ? spec.path : spec.remote;
+    /** @type {import('./hub-catalog-contracts.mjs').CatalogResult|null} */
     let cat = null;
+    /** @type {import('./transports/snapshot-contracts.mjs').SnapshotRule[]} */
+    let rules = [];
+    /** @type {import('./transports/snapshot-contracts.mjs').SnapshotPolicy[]} */
+    let policies = [];
     if (target) {
       try {
-        cat = listHubCatalog(target, { includeInherited: true, fetch: false, env });
+        const opened = openHubTarget(target, {env});
+        if (opened.ok) {
+          cat = catalogFor(opened, {env});
+          rules = opened.rules;
+          if (opened.kind === 'local') localHubRules.set(opened.hubDir, rules);
+          policies = opened.policies;
+        } else {
+          cat = opened;
+        }
       } catch (err) {
         cat = { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
@@ -237,22 +257,10 @@ export function buildRulebookDashboardSnapshot({
     const packsInHub = [];
 
     if (cat?.ok) {
-      for (const r of cat.rules || []) {
-        let body = '';
-        let frontmatter = {};
-        if (target) {
-          try {
-            const full = readHubRule(target, r.relPath, { env });
-            if (full.ok) {
-              body = full.body;
-              frontmatter = full.frontmatter || {};
-            }
-          } catch {
-            // keep metadata-only
-          }
-        }
+      for (const r of rules) {
         const ruleId = `rule:${spec.name}:${r.relPath}`;
         ruleNodeByHubRel.set(`${spec.name}/${r.relPath}`, ruleId);
+        /** @type {View.RuleView} */
         const ruleItem = {
           id: ruleId,
           originKind: 'hub',
@@ -260,18 +268,7 @@ export function buildRulebookDashboardSnapshot({
           org,
           relPath: r.relPath,
           sourceUri: spec.path ? path.join(spec.path, 'rules', r.relPath) : `${spec.remote || spec.name}#rules/${r.relPath}`,
-          mode: r.mode || 'always',
-          locked: Boolean(r.locked),
-          overrides: r.overrides || null,
-          paths: r.paths || [],
-          harnesses: Array.isArray(frontmatter.harnesses) ? frontmatter.harnesses : null,
-          priority: r.priority ?? 50,
-          description: r.description || '',
-          bytes: r.bytes || 0,
-          lines: r.lines || 0,
-          estimatedTokens: Math.ceil((r.bytes || 0) / 4),
-          body,
-          frontmatter,
+          ...ruleDetails(r),
         };
         rulesInHub.push(ruleItem);
         allRules.push(ruleItem);
@@ -281,7 +278,7 @@ export function buildRulebookDashboardSnapshot({
           kind: 'rule',
           layer: 2,
           label: r.relPath,
-          sublabel: `${spec.name} · ${r.mode || 'always'}${r.locked ? ' · locked' : ''}`,
+          sublabel: `${spec.name} · ${ruleItem.mode}${r.locked ? ' · locked' : ''}`,
           org,
           hubName: spec.name,
           mode: ruleItem.mode,
@@ -293,16 +290,10 @@ export function buildRulebookDashboardSnapshot({
         });
       }
 
-      for (const pol of cat.policies || []) {
-        let rawDoc = null;
-        if (spec.path && fs.existsSync(path.join(spec.path, 'policies', pol.relPath))) {
-          try {
-            rawDoc = JSON.parse(fs.readFileSync(path.join(spec.path, 'policies', pol.relPath), 'utf8'));
-          } catch {
-            rawDoc = null;
-          }
-        }
+      for (const pol of policies) {
+        const doc = {id:pol.id, rules:pol.rules};
         const polNodeId = `policy:${spec.name}:${pol.id}`;
+        /** @type {View.PolicyView} */
         const polItem = {
           id: polNodeId,
           policyId: pol.id,
@@ -311,11 +302,11 @@ export function buildRulebookDashboardSnapshot({
           org,
           relPath: `policies/${pol.relPath}`,
           sourceUri: spec.path ? path.join(spec.path, 'policies', pol.relPath) : `${spec.remote || spec.name}#policies/${pol.relPath}`,
-          description: pol.description || '',
+          description: pol.description,
           locked: Boolean(pol.locked),
-          ruleCount: pol.ruleCount || 0,
-          bytes: pol.bytes || 0,
-          rules: rawDoc?.rules || [],
+          ruleCount: pol.rules.length,
+          bytes: pol.bytes,
+          rules: pol.valid && isPolicy(doc) ? doc.rules : [],
         };
         policiesInHub.push(polItem);
         allPolicies.push(polItem);
@@ -333,29 +324,30 @@ export function buildRulebookDashboardSnapshot({
         });
       }
 
-      for (const p of cat.packs || []) {
+      for (const p of cat.packs) {
         const packNodeId = `pack:${spec.name}:${p.name}`;
         const packItem = {
           id: packNodeId,
           hubName: spec.name,
           name: p.name,
-          description: p.description || '',
+          description: p.description,
           required: Boolean(p.required),
-          isDefault: (cat.manifest?.defaultPacks || []).includes(p.name),
-          extends: p.extends || [],
-          directRules: p.directRules || [],
-          resolvedRules: p.resolvedRules || [],
-          directPolicies: p.directPolicies || [],
-          resolvedPolicies: p.resolvedPolicies || [],
+          isDefault: cat.manifest.defaultPacks.includes(p.name),
+          extends: p.extends,
+          directRules: p.directRules,
+          resolvedRules: p.resolvedRules,
+          directPolicies: p.directPolicies,
+          resolvedPolicies: p.resolvedPolicies,
         };
         packsInHub.push(packItem);
+        packIds.add(packNodeId);
 
         nodes.push({
           id: packNodeId,
           kind: 'pack',
           layer: 1,
           label: `${spec.name}:${p.name}`,
-          sublabel: `${(p.resolvedRules || []).length} rules${(p.resolvedPolicies || []).length ? ` · ${p.resolvedPolicies.length} pol` : ''}`,
+          sublabel: `${p.resolvedRules.length} rules${p.resolvedPolicies.length ? ` · ${p.resolvedPolicies.length} pol` : ''}`,
           org,
           hubName: spec.name,
           packName: p.name,
@@ -365,17 +357,19 @@ export function buildRulebookDashboardSnapshot({
 
         addEdge(hubNodeId, packNodeId, 'contains-pack');
 
-        for (const rRel of p.directRules || []) {
+        for (const rRel of p.directRules) {
           const rId = `rule:${spec.name}:${rRel}`;
           addEdge(packNodeId, rId, 'pack-rule');
         }
-        for (const polRel of p.directPolicies || []) {
+        for (const polRel of p.directPolicies) {
           const cleanId = polRel.replace(/\.json$/i, '');
           addEdge(packNodeId, `policy:${spec.name}:${cleanId}`, 'pack-policy');
         }
       }
     }
 
+    const catalog = cat && 'manifest' in cat ? cat : null;
+    /** @type {View.HubView} */
     const hubRecord = {
       id: hubNodeId,
       name: spec.name,
@@ -383,15 +377,15 @@ export function buildRulebookDashboardSnapshot({
       isDefault: spec.isDefault,
       path: spec.path,
       remote: spec.remote,
-      transport: cat?.transport || spec.transport,
+      transport: catalog?.transport || spec.transport,
       existsLocally: Boolean(spec.path && fs.existsSync(spec.path)),
-      commit: cat?.commit ? String(cat.commit).slice(0, 12) : spec.commit,
+      commit: catalog?.commit ? String(catalog.commit).slice(0, 12) : spec.commit,
       ok: Boolean(cat?.ok),
-      error: cat && !cat.ok ? cat.error : null,
-      description: cat?.manifest?.description || '',
-      defaultPacks: cat?.manifest?.defaultPacks || ['base'],
-      requiredPacks: cat?.requiredPacks || [],
-      extends: cat?.extends || [],
+      error: cat && 'error' in cat ? cat.error : null,
+      description: catalog?.manifest.description || '',
+      defaultPacks: catalog?.manifest.defaultPacks || ['base'],
+      requiredPacks: catalog?.requiredPacks || [],
+      extends: catalog?.extends || [],
       packCount: packsInHub.length,
       ruleCount: rulesInHub.length,
       policyCount: policiesInHub.length,
@@ -416,13 +410,13 @@ export function buildRulebookDashboardSnapshot({
 
   // Second pass over hubs/packs/rules to wire cross-hub `extends`, `pack-extends`, and `overrides` edges
   for (const h of hubsCatalog) {
-    for (const ext of h.extends || []) {
+    for (const ext of h.extends) {
       if (ext?.name) {
         addEdge(`hub:${ext.name}`, h.id, 'hub-extends', ext.packs?.length ? ext.packs.join(',') : 'extends');
       }
     }
-    for (const p of h.packs || []) {
-      for (const parentRef of p.extends || []) {
+    for (const p of h.packs) {
+      for (const parentRef of p.extends) {
         const colon = parentRef.indexOf(':');
         const targetPackNode =
           colon > 0
@@ -431,7 +425,7 @@ export function buildRulebookDashboardSnapshot({
         addEdge(targetPackNode, p.id, 'pack-extends');
       }
     }
-    for (const r of h.rules || []) {
+    for (const r of h.rules) {
       if (r.overrides) {
         const cleanOv = String(r.overrides).replace(/^hub\//, '');
         const targetRuleId = ruleNodeByHubRel.get(cleanOv);
@@ -443,7 +437,7 @@ export function buildRulebookDashboardSnapshot({
   }
 
   // 2. Global Scope & Discovered Project Workspaces
-  /** @type {Array<Object>} */
+  /** @type {View.WorkspaceView[]} */
   const workspaces = [];
   /** @type {Set<string>} */
   const activeHarnessesUnion = new Set();
@@ -455,12 +449,13 @@ export function buildRulebookDashboardSnapshot({
     const gHarnesses =
       globalLoaded.config.global.harnesses === 'auto'
         ? detected.harnesses
-        : globalLoaded.config.global.harnesses || ['claude', 'codex', 'antigravity'];
+        : globalLoaded.config.global.harnesses;
     for (const h of gHarnesses) activeHarnessesUnion.add(h);
 
     const gLocalRules = loadCanonicalRulesFromDir(globalRulesDir(env), globalRulesDir(env)).filter((r) => !r.fromHub);
     for (const lr of gLocalRules) {
       const ruleId = `rule:global:${lr.relPath}`;
+      /** @type {View.RuleView} */
       const item = {
         id: ruleId,
         originKind: 'global-local',
@@ -468,18 +463,7 @@ export function buildRulebookDashboardSnapshot({
         org: 'personal',
         relPath: lr.relPath,
         sourceUri: lr.absPath,
-        mode: lr.frontmatter.mode || 'always',
-        locked: lr.locked,
-        overrides: lr.frontmatter.overrides || null,
-        paths: lr.frontmatter.paths || [],
-        harnesses: lr.frontmatter.harnesses || null,
-        priority: lr.frontmatter.priority ?? 50,
-        description: lr.frontmatter.description || '',
-        bytes: lr.bytes,
-        lines: lr.lines,
-        estimatedTokens: Math.ceil(lr.bytes / 4),
-        body: lr.body,
-        frontmatter: lr.frontmatter,
+        ...ruleDetails(lr),
       };
       allRules.push(item);
       nodes.push({
@@ -498,9 +482,10 @@ export function buildRulebookDashboardSnapshot({
       addEdge(ruleId, 'scope:global', 'local-rule');
     }
 
-    const gPolicies = (loadCanonicalPolicies({ scope: 'global', env }).policies || []).filter((p) => !p.fromHub);
+    const gPolicies = loadCanonicalPolicies({ scope: 'global', env }).policies.filter((p) => !p.fromHub);
     for (const gp of gPolicies) {
       const polId = `policy:global:${gp.id}`;
+      /** @type {View.PolicyView} */
       const item = {
         id: polId,
         policyId: gp.id,
@@ -509,10 +494,10 @@ export function buildRulebookDashboardSnapshot({
         org: 'personal',
         relPath: `policies/${gp.id}.json`,
         sourceUri: gp.absPath,
-        description: gp.description || '',
+        description: gp.description,
         locked: Boolean(gp.locked),
         ruleCount: gp.rules.length,
-        bytes: gp.bytes || 0,
+        bytes: fileSize(gp.absPath),
         rules: gp.rules,
       };
       allPolicies.push(item);
@@ -529,21 +514,22 @@ export function buildRulebookDashboardSnapshot({
       addEdge(polId, 'scope:global', 'local-policy');
     }
 
-    const gSubs = globalLoaded.config.global.hubs || [];
+    const gSubs = globalLoaded.config.global.hubs;
     for (const sub of gSubs) {
-      if (!sub || sub.enabled === false || !sub.name) continue;
-      if ((sub.packs || []).length > 0) {
+      if (!sub.enabled || !sub.name) continue;
+      if (sub.packs.length > 0) {
         for (const pName of sub.packs) {
           addEdge(`pack:${sub.name}:${pName}`, 'scope:global', 'subscribes', pName);
         }
       } else {
-        addEdge(`hub:${sub.name}`, 'scope:global', 'subscribes', (sub.include || []).length ? `${sub.include.length} includes` : 'default');
+        addEdge(`hub:${sub.name}`, 'scope:global', 'subscribes', sub.include.length ? `${sub.include.length} includes` : 'default');
       }
     }
     for (const h of gHarnesses) {
       addEdge('scope:global', `harness:${h}`, 'projects-to');
     }
 
+    /** @type {View.WorkspaceView} */
     const gWs = {
       id: 'scope:global',
       scope: 'global',
@@ -554,12 +540,12 @@ export function buildRulebookDashboardSnapshot({
       isActiveWorkspace: false,
       harnesses: gHarnesses,
       subscriptions: gSubs,
-      effectiveRuleCount: gExplain.effectiveRuleCount ?? 0,
+      effectiveRuleCount: gExplain.effectiveRuleCount,
       localRuleCount: gLocalRules.length,
       localPolicyCount: gPolicies.length,
-      agentsMdBytes: gExplain.budgetSummary?.agentsMdBytes ?? 0,
-      agentsMdEstimatedTokens: gExplain.budgetSummary?.agentsMdEstimatedTokens ?? 0,
-      maxBytesCap: gExplain.budgetSummary?.caps?.antigravityPerFileBytes ?? 24000,
+      agentsMdBytes: gExplain.budgetSummary.agentsMdBytes,
+      agentsMdEstimatedTokens: gExplain.budgetSummary.agentsMdEstimatedTokens,
+      maxBytesCap: gExplain.budgetSummary.caps.antigravityPerFileBytes,
     };
     workspaces.push(gWs);
     nodes.push({
@@ -582,12 +568,12 @@ export function buildRulebookDashboardSnapshot({
     const org = inferOrgFromRemote(null, repoPath);
     const wsId = `scope:${repoPath}`;
     const isActive = Boolean(activeRepo && path.resolve(activeRepo) === path.resolve(repoPath));
-    const harnesses = cfgLoaded.config.harnesses || ['claude', 'codex', 'antigravity'];
+    const harnesses = cfgLoaded.config.harnesses;
     for (const h of harnesses) activeHarnessesUnion.add(h);
 
     const canonical = loadCanonicalRules(repoPath);
     const localRules = canonical.filter((r) => !r.fromHub);
-    const localPolicies = (loadCanonicalPolicies({ scope: 'project', repoRoot: repoPath, env }).policies || []).filter(
+    const localPolicies = loadCanonicalPolicies({ scope: 'project', repoRoot: repoPath, env }).policies.filter(
       (p) => !p.fromHub,
     );
 
@@ -596,6 +582,7 @@ export function buildRulebookDashboardSnapshot({
     if (isActive || workspacePaths.length <= 4) {
       for (const lr of localRules) {
         const rId = `rule:${repoName}:${lr.relPath}`;
+        /** @type {View.RuleView} */
         const item = {
           id: rId,
           originKind: 'project-local',
@@ -603,18 +590,7 @@ export function buildRulebookDashboardSnapshot({
           org,
           relPath: lr.relPath,
           sourceUri: lr.absPath,
-          mode: lr.frontmatter.mode || 'always',
-          locked: lr.locked,
-          overrides: lr.frontmatter.overrides || null,
-          paths: lr.frontmatter.paths || [],
-          harnesses: lr.frontmatter.harnesses || null,
-          priority: lr.frontmatter.priority ?? 50,
-          description: lr.frontmatter.description || '',
-          bytes: lr.bytes,
-          lines: lr.lines,
-          estimatedTokens: Math.ceil(lr.bytes / 4),
-          body: lr.body,
-          frontmatter: lr.frontmatter,
+          ...ruleDetails(lr),
         };
         allRules.push(item);
         nodes.push({
@@ -635,6 +611,7 @@ export function buildRulebookDashboardSnapshot({
 
       for (const lp of localPolicies) {
         const pId = `policy:${repoName}:${lp.id}`;
+        /** @type {View.PolicyView} */
         const item = {
           id: pId,
           policyId: lp.id,
@@ -643,10 +620,10 @@ export function buildRulebookDashboardSnapshot({
           org,
           relPath: `.rules/policies/${lp.id}.json`,
           sourceUri: lp.absPath,
-          description: lp.description || '',
+          description: lp.description,
           locked: Boolean(lp.locked),
           ruleCount: lp.rules.length,
-          bytes: lp.bytes || 0,
+          bytes: fileSize(lp.absPath),
           rules: lp.rules,
         };
         allPolicies.push(item);
@@ -671,17 +648,17 @@ export function buildRulebookDashboardSnapshot({
       plan = null;
     }
 
-    const subs = cfgLoaded.config.hubs || [];
+    const subs = cfgLoaded.config.hubs;
     for (const sub of subs) {
-      if (!sub || sub.enabled === false || !sub.name) continue;
-      if ((sub.packs || []).length > 0) {
+      if (!sub.enabled || !sub.name) continue;
+      if (sub.packs.length > 0) {
         for (const pName of sub.packs) {
           const packId = `pack:${sub.name}:${pName}`;
-          const hasPackNode = nodes.some((n) => n.id === packId);
+          const hasPackNode = packIds.has(packId);
           addEdge(hasPackNode ? packId : `hub:${sub.name}`, wsId, 'subscribes', pName);
         }
       } else {
-        addEdge(`hub:${sub.name}`, wsId, 'subscribes', (sub.include || []).length ? `${sub.include.length} includes` : 'default');
+        addEdge(`hub:${sub.name}`, wsId, 'subscribes', sub.include.length ? `${sub.include.length} includes` : 'default');
       }
     }
 
@@ -689,6 +666,8 @@ export function buildRulebookDashboardSnapshot({
       addEdge(wsId, `harness:${h}`, 'projects-to');
     }
 
+    const agentsMdBytes=Buffer.byteLength(plan?.projections.get('AGENTS.md')?.content ?? '');
+    /** @type {View.WorkspaceView} */
     const wsRecord = {
       id: wsId,
       scope: 'project',
@@ -702,9 +681,9 @@ export function buildRulebookDashboardSnapshot({
       effectiveRuleCount: plan?.validRules?.length ?? canonical.length,
       localRuleCount: localRules.length,
       localPolicyCount: localPolicies.length,
-      agentsMdBytes: plan?.metrics?.agentsMdBytes ?? 0,
-      agentsMdEstimatedTokens: Math.ceil((plan?.metrics?.agentsMdBytes ?? 0) / 4),
-      maxBytesCap: cfgLoaded.config.budgets?.agentsMdMaxBytes ?? 24000,
+      agentsMdBytes,
+      agentsMdEstimatedTokens: Math.ceil(agentsMdBytes / 4),
+      maxBytesCap: cfgLoaded.config.budgets.agentsMdMaxBytes,
     };
     workspaces.push(wsRecord);
     nodes.push({
@@ -740,14 +719,16 @@ export function buildRulebookDashboardSnapshot({
   // 4. Live Optimization Scorecard
   let optimization = null;
   try {
-    const opt = optimizeAll({ cwd: defaultCwd, env });
+    const opt = optimizeAll({ cwd: defaultCwd, env }, {
+      hubs: {domain:'hubs', analyze: context => optimizeHubs(context, localHubRules)},
+    });
     optimization = {
-      overallScore: opt.scorecard?.overallScore ?? 100,
-      grade: opt.scorecard?.grade ?? 'A',
-      domains: opt.scorecard?.domains ?? { rules: 100, storage: 100, hubs: 100, policies: 100 },
-      totalActions: opt.summary?.totalActions ?? 0,
-      quickWinCount: opt.summary?.quickWinCount ?? 0,
-      recommendedNextStep: opt.wizard?.recommendedNextStep ?? '',
+      overallScore: opt.scorecard.overallScore,
+      grade: opt.scorecard.grade,
+      domains: opt.scorecard.domains,
+      totalActions: opt.summary.totalActions,
+      quickWinCount: opt.summary.quickWinCount,
+      recommendedNextStep: opt.wizard.recommendedNextStep,
     };
   } catch {
     optimization = {
@@ -823,6 +804,22 @@ export function formatDashboardSummaryText(snap, { dashboardUrl = null } = {}) {
   ].join('\n');
 }
 
+/** @param {unknown} doc @returns {doc is import('./policy-contracts.mjs').Policy} */
+function isPolicy(doc) {
+  return validatePolicyDocument(doc).ok;
+}
+
+/** @param {string} file @returns {number} */
+function fileSize(file) {
+  return fs.statSync(file,{throwIfNoEntry:false})?.size ?? 0;
+}
+
+/** @param {string} value @returns {View.DashboardTabId} */
+export function dashboardTab(value) {
+  return value==='hubs'||value==='rules'||value==='workspaces'?value:'network';
+}
+
+/** @param {string} url @returns {void} */
 function tryOpenSystemBrowser(url) {
   const platform = process.platform;
   const cmd = platform === 'darwin' ? 'open' : platform === 'win32' ? 'cmd' : 'xdg-open';
@@ -832,7 +829,7 @@ function tryOpenSystemBrowser(url) {
 
 /**
  * @type {Map<string, {
- *   bus: ReturnType<typeof createRulebookWatchBus>,
+ *   bus: import('./watch-contracts.mjs').WatchBus<D.Snapshot>,
  *   uiWatcher: ReturnType<typeof createPluginSourceWatcher>,
  *   uiListeners: Set<() => void>,
  *   activeWaiters: number,
@@ -845,16 +842,8 @@ const MCP_WATCH_BUS_POOL = new Map();
  * Wait for a live Rulebook filesystem mutation OR a rebuilt Studio UI bundle (`assets/dashboard.html`)
  * inside an MCP session (powers SEP-1865 live data + live CSS hot-reload with zero disk polling).
  *
- * @param {{
- *   defaultCwd?: string,
- *   sinceRevision?: string | null,
- *   sinceUiRevision?: string | null,
- *   sinceCssRevision?: string | null,
- *   sinceJsRevision?: string | null,
- *   timeoutMs?: number,
- *   debounceMs?: number,
- *   env?: NodeJS.ProcessEnv,
- * }} [options]
+ * @param {D.WatchOptions} [options]
+ * @returns {Promise<D.Reply>}
  */
 export async function watchRulebookDashboardChanges({
   defaultCwd = process.cwd(),
@@ -866,7 +855,7 @@ export async function watchRulebookDashboardChanges({
   debounceMs = 150,
   env = process.env,
 } = {}) {
-  const poolKey = `${path.resolve(defaultCwd)}::${resolveGlobalHome(env)}::${env?.RULEBOOK_DASHBOARD_HTML || ''}`;
+  const poolKey = `${path.resolve(defaultCwd)}::${resolveGlobalHome(env)}::${env?.['RULEBOOK_DASHBOARD_HTML'] || ''}`;
   let entry = MCP_WATCH_BUS_POOL.get(poolKey);
   if (!entry) {
     /** @type {Set<() => void>} */
@@ -881,7 +870,7 @@ export async function watchRulebookDashboardChanges({
       pluginRoot: PLUGIN_ROOT,
       debounceMs,
       // When running under `runHotReloadMcpSupervisor`, the supervisor already rebuilds `studio/*`.
-      autoRebuildStudio: env?.RULEBOOK_MCP_WORKER !== '1',
+      autoRebuildStudio: env?.['RULEBOOK_MCP_WORKER'] !== '1',
       onUiBundleChange: () => {
         for (const fn of [...uiListeners]) fn();
       },
@@ -928,6 +917,7 @@ export async function watchRulebookDashboardChanges({
     }
 
     let cancelUiWait = () => {};
+    /** @type {Promise<D.Reply>|null} */
     const uiChangePromise =
       sinceUiRevision || sinceCssRevision || sinceJsRevision
         ? new Promise((resolveUi) => {
@@ -998,23 +988,15 @@ export async function watchRulebookDashboardChanges({
  * with live Server-Sent Events (`GET /api/events`) so Claude Code, Codex, and terminal users
  * see real-time UI updates whenever any Rulebook file changes on disk.
  *
- * @param {{
- *   port?: number,
- *   host?: string,
- *   defaultCwd?: string,
- *   openBrowser?: boolean,
- *   initialTab?: 'network' | 'hubs' | 'rules' | 'workspaces',
- *   focusHub?: string | null,
- *   debounceMs?: number,
- *   env?: NodeJS.ProcessEnv,
- * }} [options]
- * @returns {Promise<{ ok: true, url: string, port: number, close: () => Promise<void> }>}
+ * @param {D.ServerOptions} [options]
+ * @returns {Promise<D.Server>}
  */
 export function startDashboardServer({
   port = 0,
   host = '127.0.0.1',
   defaultCwd = process.cwd(),
   openBrowser = true,
+  launchBrowser = tryOpenSystemBrowser,
   initialTab = 'network',
   focusHub = null,
   debounceMs = 150,
@@ -1034,7 +1016,7 @@ export function startDashboardServer({
   const pluginUiWatcher = createPluginSourceWatcher({
     pluginRoot: PLUGIN_ROOT,
     debounceMs,
-    autoRebuildStudio: env?.RULEBOOK_DASHBOARD_WORKER !== '1',
+    autoRebuildStudio: env?.['RULEBOOK_DASHBOARD_WORKER'] !== '1',
     onUiBundleChange: () => {
       const nextBundle = loadDashboardBundleState(env);
       if (nextBundle.uiRevision === lastBundle.uiRevision) return;
@@ -1137,7 +1119,7 @@ export function startDashboardServer({
     }
 
     if (req.method === 'GET' && reqUrl.pathname === '/api/dashboard') {
-      const tab = /** @type {any} */ (reqUrl.searchParams.get('tab') || initialTab);
+      const tab = dashboardTab(reqUrl.searchParams.get('tab') || initialTab);
       const snap = buildRulebookDashboardSnapshot({
         defaultCwd,
         initialTab: tab,
@@ -1153,37 +1135,50 @@ export function startDashboardServer({
     if (req.method === 'POST' && reqUrl.pathname === '/api/action') {
       const chunks = [];
       for await (const c of req) chunks.push(Buffer.from(c));
-      const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
-      let actionResult = { ok: true };
+      /** @type {unknown} */
+      let action;
+      try {
+        const request=readDocument(Buffer.concat(chunks).toString('utf8'));
+        action='action' in request ? request.action : null;
+      } catch {
+        action=null;
+      }
+      if(action!=='sync' && action!=='optimize_safe'){
+        res.writeHead(400,{'content-type':'application/json'});
+        res.end(JSON.stringify({ok:false,message:'Expected sync or optimize_safe.'}));
+        return;
+      }
+      /** @type {D.ActionResult} */
+      let actionResult;
 
-      if (body.action === 'sync') {
+      if (action === 'sync') {
         const results = [];
         if (globalLoadedSafe(env)) {
           const pull = pullHubRules({ scope: 'global', env });
-          results.push(pull.ok && !pull.sync ? syncGlobal({ env }) : pull);
+          results.push(pull.ok && !('sync' in pull && pull.sync) ? syncGlobal({ env }) : pull);
         }
         if (activeRepo && fs.existsSync(path.join(activeRepo, '.rules', 'config.json'))) {
           const pull = pullHubRules({ scope: 'project', repoRoot: activeRepo, env });
-          results.push(pull.ok && !pull.sync ? applySync(activeRepo) : pull);
+          results.push(pull.ok && !('sync' in pull && pull.sync) ? applySync(activeRepo) : pull);
         }
         const failures = results.filter((result) => !result.ok);
         actionResult = {
           ok: results.length > 0 && failures.length === 0,
           message: !results.length ? 'No initialized scope to synchronize.'
-            : failures.length ? failures.flatMap((result) => result.errors?.length ? result.errors : [result.error || 'Synchronization failed.']).join('\n')
+            : failures.length ? failures.flatMap((result) => result.errors?.length ? result.errors : ['error' in result && result.error || 'Synchronization failed.']).join('\n')
             : 'Synchronized initialized projections.',
         };
-      } else if (body.action === 'optimize_safe') {
+      } else {
         const applied = applyOptimizations({ cwd: defaultCwd, safeOnly: true, env });
         actionResult = {
           ok: applied.ok,
-          message: applied.ok ? applied.message ?? `Applied ${applied.appliedCount} safe optimization(s) (score: ${applied.delta.afterScore}/100).`
+          message: applied.ok ? 'message' in applied ? applied.message : `Applied ${applied.appliedCount} safe optimization(s) (score: ${applied.delta.afterScore}/100).`
             : 'Optimization or verification failed. Review the sync and audit results.',
           result: applied,
         };
       }
 
-      watchBus.notifyManualMutation(body.action || 'action');
+      watchBus.notifyManualMutation(action);
       const snapshot = buildRulebookDashboardSnapshot({ defaultCwd, initialTab, focusHub, env });
       res.setHeader('content-type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ...actionResult, snapshot }));
@@ -1201,7 +1196,7 @@ export function startDashboardServer({
       const boundPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://${host}:${boundPort}`;
       if (openBrowser) {
-        tryOpenSystemBrowser(url);
+        launchBrowser(url);
       }
       resolve({
         ok: true,
@@ -1226,6 +1221,7 @@ export function startDashboardServer({
   });
 }
 
+/** @param {NodeJS.ProcessEnv} env @returns {boolean} */
 function globalLoadedSafe(env) {
   try {
     return Boolean(loadGlobalConfig(env).config.global?.installed);

@@ -1,16 +1,21 @@
+/** @import * as P from './spi-provider-contracts.mjs' */
+/** @import {SpiParameters,SpiContext,SpiOutcome,SpiHandler} from './spi-contracts.mjs' */
+/** @import {ResolvedRule,Environment} from './compiler-contracts.mjs' */
+/** @import {EffectiveRule} from './hub-status-contracts.mjs' */
+/** @import {Subscription} from './config-contracts.mjs' */
 // Harness SPI v0.2 contract handlers for `rulebook-engine@0.1` and `context-provider@1`.
 // Backed directly by Rulebook's canonical compiler, global engine, and hub DAG without bypassing SPI boundaries.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { applySync, planProjections } from './compiler.mjs';
+import { checkProjectPlan, applySync, planProjections } from './compiler.mjs';
 import {
   PLUGIN_VERSION,
   loadConfig,
   loadGlobalConfig,
   resolveRepoRoot,
 } from './config.mjs';
-import { planGlobalProjections, syncGlobal } from './global.mjs';
+import { checkGlobalPlan, planGlobalProjections, syncGlobal } from './global.mjs';
 import { explainRules, getRulebookStatus, pullHubRules, subscribeToHub } from './hub.mjs';
 
 import { createSpiDispatcher, spiError } from './spi-dispatch.mjs';
@@ -21,16 +26,18 @@ export const CONTRACT_VERSIONS = Object.freeze({
   'context-provider@1': '1.0.0',
 });
 
+/** @param {string} text @returns {number} */
 function estimateTokens(text) {
   return Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
 }
 
+/** @param {string} text @param {number} maxTokens @returns {string} */
 function truncateToMaxTokens(text, maxTokens) {
   const maxBytes = maxTokens * 4;
   const buf = Buffer.from(text, 'utf8');
   // Slice safely at UTF-8 character boundary
   let end = Math.max(0, maxBytes - 3);
-  while (end > 0 && (buf[end] & 0xc0) === 0x80) {
+  while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) {
     end -= 1;
   }
   const sliced = buf.subarray(0, end).toString('utf8').trimEnd();
@@ -38,8 +45,8 @@ function truncateToMaxTokens(text, maxTokens) {
 }
 
 /**
- * @param {import('./spi-contracts.mts').SpiParameters} params
- * @param {import('./spi-contracts.mts').SpiContext} context
+ * @param {import('./spi-contracts.mjs').SpiParameters} params
+ * @param {import('./spi-contracts.mjs').SpiContext} context
  * @returns {string | null}
  */
 function resolveTargetRepo(params, context) {
@@ -48,27 +55,31 @@ function resolveTargetRepo(params, context) {
   return trimmed ? resolveRepoRoot(path.resolve(trimmed)) : null;
 }
 
+/** @param {ResolvedRule} rule @returns {P.Severity} */
 function mapRuleSeverity(rule) {
-  const mode = rule.frontmatter?.mode || 'always';
+  const mode = rule.frontmatter.mode;
   if (rule.locked === true || mode === 'always') return 'error';
   if (mode === 'glob' || mode === 'on-demand') return 'warn';
   return 'info';
 }
 
+/** @param {ResolvedRule} rule @param {string|null} harness @returns {boolean} */
 function ruleMatchesHarnessFilter(rule, harness) {
   if (!harness) return true;
-  const list = rule.frontmatter?.harnesses;
+  const list = rule.frontmatter.harnesses;
   if (Array.isArray(list) && list.length > 0) {
     return list.includes(harness);
   }
   return true;
 }
 
+/** @param {ResolvedRule} rule @param {P.Layer} layerScope @returns {P.Summary} */
 function mapRuleToSummary(rule, layerScope) {
-  const mode = String(rule.frontmatter?.mode || 'always');
+  const mode = rule.frontmatter.mode;
+  /** @type {string[]} */
   const tags = [mode];
   if (rule.locked === true) tags.push('locked');
-  if (Array.isArray(rule.frontmatter?.harnesses)) {
+  if (Array.isArray(rule.frontmatter.harnesses)) {
     for (const h of rule.frontmatter.harnesses) {
       if (h) tags.push(String(h));
     }
@@ -76,19 +87,21 @@ function mapRuleToSummary(rule, layerScope) {
   return {
     id: String(rule.explicitId || rule.slug || rule.relPath),
     scope: rule.originHub ? 'hub' : layerScope,
-    title: String(rule.frontmatter?.description || rule.slug || rule.relPath),
+    title: String(rule.frontmatter.description || rule.slug || rule.relPath),
     severity: mapRuleSeverity(rule),
     source: rule.originHub || rule.sourcePath || null,
     tags: [...new Set(tags)],
   };
 }
 
+/** @param {readonly Subscription[]} [hubs] @param {readonly string[]} [resolvedOrder] @returns {string|null} */
 function extractHubSource(hubs = [], resolvedOrder = []) {
-  const enabled = (hubs || []).find((h) => h && h.enabled !== false);
+  const enabled = hubs.find(h => h.enabled);
   if (enabled) return enabled.remote || enabled.name || enabled.path || null;
-  return Array.isArray(resolvedOrder) && resolvedOrder.length > 0 ? resolvedOrder[0] : null;
+  return resolvedOrder[0] ?? null;
 }
 
+/** @param {string|null} filePath @returns {string|null} */
 function readMtimeIso(filePath) {
   try {
     if (filePath && fs.existsSync(filePath)) {
@@ -100,12 +113,16 @@ function readMtimeIso(filePath) {
   return null;
 }
 
+/** @param {P.Selection} options @returns {P.Inventory} */
 function collectEffectiveRuleEntries({ repoRoot, harness = null, scope = 'merged', env = process.env }) {
+  /** @type {P.Entry[]} */
   const entries = [];
+  /** @type {Map<string,number>} */
   const seenExplicitIds = new Map();
 
-  if (scope === 'global' || scope === 'merged') {
-    const gPlan = planGlobalProjections(env);
+  const gPlan=scope==='project'?null:planGlobalProjections(env);
+  const pPlan=scope!=='global' && repoRoot?planProjections(repoRoot):null;
+  if (gPlan) {
     if (gPlan.installed || gPlan.rules.length) {
       for (const rule of gPlan.validRules) {
         if (!ruleMatchesHarnessFilter(rule, harness)) continue;
@@ -117,15 +134,14 @@ function collectEffectiveRuleEntries({ repoRoot, harness = null, scope = 'merged
     }
   }
 
-  if ((scope === 'project' || scope === 'merged') && repoRoot) {
-    const pPlan = planProjections(repoRoot);
+  if (pPlan) {
     if (pPlan.configExists || pPlan.rules.length) {
       for (const rule of pPlan.validRules) {
         if (!ruleMatchesHarnessFilter(rule, harness)) continue;
         const summary = mapRuleToSummary(rule, 'project');
         if (scope === 'merged' && rule.explicitId && seenExplicitIds.has(rule.explicitId)) {
           const prevIdx = seenExplicitIds.get(rule.explicitId);
-          if (entries[prevIdx] && !entries[prevIdx].rule.locked) {
+          if (prevIdx!==undefined && entries[prevIdx] && !entries[prevIdx].rule.locked) {
             entries[prevIdx] = { rule, summary, layerScope: 'project' };
             continue;
           }
@@ -135,9 +151,10 @@ function collectEffectiveRuleEntries({ repoRoot, harness = null, scope = 'merged
     }
   }
 
-  return entries;
+  return {entries,global:gPlan,project:pPlan};
 }
 
+/** @param {P.Scope} scope @param {string|null} harness @param {readonly P.Entry[]} entries @returns {string|null} */
 function renderEffectiveRulesMarkdown(scope, harness, entries) {
   if (entries.length === 0) return null;
   const header = harness
@@ -151,51 +168,38 @@ function renderEffectiveRulesMarkdown(scope, harness, entries) {
   return lines.join('\n');
 }
 
+/** @param {SpiParameters} params @param {SpiContext} context @param {NodeJS.ProcessEnv} env @returns {SpiOutcome<P.Status>} */
 function handleRulebookStatus(params, context, env) {
   const absRepo = resolveTargetRepo(params, context);
   const status = getRulebookStatus(absRepo, env);
 
-  if (absRepo && status.project) {
-    const p = status.project;
-    const cfgExists = Boolean(p.initialized && p.configPath && fs.existsSync(p.configPath));
-    return {
-      ok: true,
-      result: {
-        initialized: Boolean(p.initialized),
-        configPath: cfgExists ? p.configPath : null,
-        hubSource: extractHubSource(p.hubs, p.resolvedHubOrder),
-        inSync: Boolean(p.inSync),
-        ruleCount: Number.isInteger(p.ruleCount) ? p.ruleCount : 0,
-        updatedAt: readMtimeIso(cfgExists ? p.configPath : null) || p.initializedAt || null,
-      },
-    };
-  }
-
-  const g = status.global;
-  const cfgExists = Boolean(g.installed && g.configPath && fs.existsSync(g.configPath));
+  const layer = status.project ?? status.global;
+  const initialized = 'installed' in layer ? layer.installed : layer.initialized;
+  const configPath = initialized && fs.existsSync(layer.configPath) ? layer.configPath : null;
   return {
     ok: true,
     result: {
-      initialized: Boolean(g.installed),
-      configPath: cfgExists ? g.configPath : null,
-      hubSource: extractHubSource(g.hubs, g.resolvedHubOrder),
-      inSync: Boolean(g.inSync),
-      ruleCount: Number.isInteger(g.ruleCount) ? g.ruleCount : 0,
-      updatedAt: readMtimeIso(cfgExists ? g.configPath : null) || g.initializedAt || null,
+      initialized,
+      configPath,
+      hubSource: extractHubSource(layer.hubs, layer.resolvedHubOrder),
+      inSync: layer.inSync,
+      ruleCount: layer.ruleCount,
+      updatedAt: readMtimeIso(configPath) || layer.initializedAt || null,
     },
   };
 }
 
+/** @param {SpiParameters} params @param {SpiContext} context @param {NodeJS.ProcessEnv} env @returns {SpiOutcome<P.Effective>} */
 function handleEffectiveRules(params, context, env) {
   const scope = params.scope === undefined || params.scope === null ? 'merged' : params.scope;
-  if (!['global', 'project', 'merged'].includes(scope)) {
+  if (scope!=='global' && scope!=='project' && scope!=='merged') {
     return spiError('INVALID_PARAMS', `Invalid "scope" value "${String(scope)}" (expected global, project, or merged)`);
   }
   const harness = params.harness ? params.harness.trim() || null : null;
 
   const absRepo = resolveTargetRepo(params, context);
 
-  const entries = collectEffectiveRuleEntries({ repoRoot: absRepo, harness, scope, env });
+  const {entries} = collectEffectiveRuleEntries({ repoRoot: absRepo, harness, scope, env });
   const rules = entries.map((e) => e.summary);
   const renderedMarkdown = renderEffectiveRulesMarkdown(scope, harness, entries);
   const hash = `sha256:${crypto
@@ -215,6 +219,7 @@ function handleEffectiveRules(params, context, env) {
   };
 }
 
+/** @param {SpiParameters} params @param {SpiContext} context @param {NodeJS.ProcessEnv} env @returns {SpiOutcome<P.Synced>} */
 function handleSync(params, context, env) {
   const checkOnly = Boolean(params.checkOnly);
   const fetch = Boolean(params.fetch);
@@ -222,15 +227,17 @@ function handleSync(params, context, env) {
   const absRepo = resolveTargetRepo(params, context);
 
   let res;
-  if (absRepo && loadConfig(absRepo).exists) {
-    const cfg = loadConfig(absRepo).config;
-    const hasHubs = (cfg.hubs || []).some((h) => h && h.enabled !== false);
+  const project=absRepo?loadConfig(absRepo):null;
+  const global=project?.exists?null:loadGlobalConfig(env).config.global;
+  if (absRepo && project?.exists) {
+    const cfg = project.config;
+    const hasHubs = cfg.hubs.some((h) => h && h.enabled !== false);
     res = hasHubs
       ? pullHubRules({ repoRoot: absRepo, scope: 'project', check: checkOnly, fetch, env })
       : applySync(absRepo, { check: checkOnly });
-  } else if (loadGlobalConfig(env).config.global.installed) {
-    const gCfg = loadGlobalConfig(env).config.global;
-    const hasHubs = (gCfg.hubs || []).some((h) => h && h.enabled !== false);
+  } else if (global?.installed) {
+    const gCfg = global;
+    const hasHubs = gCfg.hubs.some((h) => h && h.enabled !== false);
     res = hasHubs
       ? pullHubRules({ scope: 'global', check: checkOnly, fetch, env })
       : syncGlobal({ check: checkOnly, env });
@@ -248,16 +255,17 @@ function handleSync(params, context, env) {
     return spiError('UNAVAILABLE', 'Rulebook is not initialized in the target workspace or global scope.');
   }
 
+  const projection='sync' in res?res.sync:null;
   const updatedFiles = [
-    ...(res.created || []),
-    ...(res.updated || []),
-    ...(res.pruned || []),
-    ...(res.added || []),
-    ...(res.sync?.created || []),
-    ...(res.sync?.updated || []),
-    ...(res.sync?.pruned || []),
+    ...('created' in res ? res.created : []),
+    ...('updated' in res ? res.updated : []),
+    ...('pruned' in res ? res.pruned : []),
+    ...('added' in res ? res.added : []),
+    ...(projection?.created ?? []),
+    ...(projection?.updated ?? []),
+    ...(projection?.pruned ?? []),
   ];
-  const warnings = [...(res.warnings || [])];
+  const warnings='warnings' in res?[...res.warnings]:'error' in res?[res.error]:[];
   if (!res.ok && Array.isArray(res.errors)) {
     warnings.push(...res.errors);
   }
@@ -272,13 +280,15 @@ function handleSync(params, context, env) {
   };
 }
 
+/** @param {SpiParameters} params @param {SpiContext} context @param {NodeJS.ProcessEnv} env @returns {SpiOutcome<P.Subscribed>} */
 function handleSubscribe(params, context, env) {
   if (typeof params.source !== 'string' || !params.source.trim()) {
     return spiError('INVALID_PARAMS', 'Missing non-empty string param "source"');
   }
   const absRepo = resolveTargetRepo(params, context);
 
-  let targetScope = null;
+  /** @type {P.Layer} */
+  let targetScope;
   if (absRepo && loadConfig(absRepo).exists) {
     targetScope = 'project';
   } else if (loadGlobalConfig(env).config.global.installed) {
@@ -315,11 +325,11 @@ function handleSubscribe(params, context, env) {
   if (!res.ok) {
     return spiError(
       'UNAVAILABLE',
-      res.error || (Array.isArray(res.errors) ? res.errors.join('; ') : 'Failed to subscribe to rulebook hub source'),
+      'error' in res ? res.error : res.pull?.errors?.join('; ') || 'Failed to subscribe to rulebook hub source',
     );
   }
 
-  const addedRules = [...(res.pull?.added || []), ...(res.pull?.updated || [])];
+  const addedRules = res.pull && 'added' in res.pull ? [...res.pull.added,...res.pull.updated] : [];
   return {
     ok: true,
     result: {
@@ -330,6 +340,7 @@ function handleSubscribe(params, context, env) {
   };
 }
 
+/** @param {readonly EffectiveRule[]} rules @param {string} ruleId @returns {EffectiveRule|null} */
 function findMatchingRule(rules, ruleId) {
   const exact = rules.find(
     (r) =>
@@ -351,6 +362,7 @@ function findMatchingRule(rules, ruleId) {
   );
 }
 
+/** @param {SpiParameters} params @param {SpiContext} context @param {NodeJS.ProcessEnv} env @returns {SpiOutcome<P.Explained>} */
 function handleExplain(params, context, env) {
   if (typeof params.ruleId !== 'string' || !params.ruleId.trim()) {
     return spiError('INVALID_PARAMS', 'Missing non-empty string param "ruleId"');
@@ -370,9 +382,9 @@ function handleExplain(params, context, env) {
   const projMatch = projExplain ? findMatchingRule(projExplain.effectiveRules, ruleId) : null;
   const globalMatch = !projMatch && globalExplain ? findMatchingRule(globalExplain.effectiveRules, ruleId) : null;
   const match = projMatch || globalMatch;
-  const matchedOrder = projMatch
+  const matchedOrder = projMatch && projExplain
     ? projExplain.resolvedHubOrder
-    : globalMatch
+    : globalMatch && globalExplain
       ? globalExplain.resolvedHubOrder
       : projExplain?.resolvedHubOrder || globalExplain?.resolvedHubOrder || [];
 
@@ -411,6 +423,7 @@ function handleExplain(params, context, env) {
   };
 }
 
+/** @param {SpiParameters} params @param {SpiContext} context @param {NodeJS.ProcessEnv} env @returns {SpiOutcome<P.Collected>} */
 function handleContextCollect(params, context, env) {
   const rawMax = params.maxTokens === undefined || params.maxTokens === null ? 2000 : params.maxTokens;
   if (rawMax < 0) {
@@ -423,7 +436,7 @@ function handleContextCollect(params, context, env) {
 
   const absRepo = resolveTargetRepo(params, context);
   const harness = params.harness ? params.harness.trim() || null : null;
-  const entries = collectEffectiveRuleEntries({ repoRoot: absRepo, harness, scope: 'merged', env });
+  const {entries,project,global} = collectEffectiveRuleEntries({ repoRoot: absRepo, harness, scope: 'merged', env });
   if (entries.length === 0) {
     return { ok: true, result: { items: [] } };
   }
@@ -433,16 +446,17 @@ function handleContextCollect(params, context, env) {
   const sorted = [...entries].sort((a, b) => {
     const sr = severityRank[a.summary.severity] - severityRank[b.summary.severity];
     if (sr !== 0) return sr;
-    return (a.rule.frontmatter?.priority ?? 50) - (b.rule.frontmatter?.priority ?? 50);
+    return (a.rule.frontmatter.priority ?? 50) - (b.rule.frontmatter.priority ?? 50);
   });
 
-  const status = getRulebookStatus(absRepo, env);
   const scopeParts = [];
-  if (status.project?.initialized) {
-    scopeParts.push(`project(${status.project.inSync ? 'in-sync' : 'drift'})`);
+  if(absRepo && project?.configExists && project.config.initialized){
+    const synced=!project.needsMigration && checkProjectPlan(absRepo,project).inSync;
+    scopeParts.push(synced?'project(in-sync)':'project(drift)');
   }
-  if (status.global?.installed) {
-    scopeParts.push(`global(${status.global.inSync ? 'in-sync' : 'drift'})`);
+  if(global?.installed){
+    const synced=!global.needsMigration && checkGlobalPlan(global,env).inSync;
+    scopeParts.push(synced?'global(in-sync)':'global(drift)');
   }
   const header = `## Rulebook (${sorted.length} effective rules${scopeParts.length ? ` · ${scopeParts.join(', ')}` : ''})`;
 
@@ -450,7 +464,7 @@ function handleContextCollect(params, context, env) {
   let usedBytes = Buffer.byteLength(header);
   let included = 0;
   for (const { rule, summary } of sorted) {
-    const mode = rule.frontmatter?.mode || 'always';
+    const mode = rule.frontmatter.mode;
     const src = summary.source ? ` (${summary.source})` : '';
     const line = `- **\`${summary.id}\`** [${mode}${summary.tags.includes('locked') ? ', locked' : ''}]${src}: ${summary.title}`;
     const nextBytes = usedBytes + 1 + Buffer.byteLength(line);
@@ -491,11 +505,17 @@ function handleContextCollect(params, context, env) {
   };
 }
 
-const dispatch = createSpiDispatcher([
+ /** @param {[string,SpiHandler<P.Payload>][]} entries @returns {Map<string,SpiHandler<P.Payload>>} */
+function operations(entries){
+  return new Map(entries);
+}
+
+/** @type {import('./spi-contracts.mjs').ProviderBinding<P.Payload>[]} */
+const bindings=[
   {
     contract: 'rulebook-engine@0.1',
     version: CONTRACT_VERSIONS['rulebook-engine@0.1'],
-    operations: new Map([
+    operations: operations([
       ['status', handleRulebookStatus],
       ['effective-rules', handleEffectiveRules],
       ['sync', handleSync],
@@ -506,10 +526,12 @@ const dispatch = createSpiDispatcher([
   {
     contract: 'context-provider@1',
     version: CONTRACT_VERSIONS['context-provider@1'],
-    operations: new Map([['collect', handleContextCollect]]),
+    operations: operations([['collect', handleContextCollect]]),
   },
-], PLUGIN_VERSION);
+];
+const dispatch=createSpiDispatcher(bindings,PLUGIN_VERSION);
 
+/** @param {unknown} req @param {Environment} [options] @returns {P.Response} */
 export function dispatchSpiRequest(req, { env = process.env } = {}) {
   return dispatch(req, env);
 }

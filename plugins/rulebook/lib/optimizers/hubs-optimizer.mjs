@@ -1,3 +1,4 @@
+/** @import * as C from './contracts.mjs' */
 // Domain optimizer: `optimize_hubs`
 // Analyzes centralized Rulebook hubs, hub-to-hub inheritance opportunities, pack hygiene,
 // subscription mistakes (e.g. pack name placed in `include[]`), behind-upstream drift,
@@ -15,35 +16,30 @@ import {
   loadGlobalConfig,
   toPosix,
 } from '../config.mjs';
-import { listHubCatalog, loadHubManifest, pullHubRules, resolvePackRules } from '../hub.mjs';
+import { loadHubManifest, pullHubRules, resolvePackRules } from '../hub.mjs';
 import {
   buildActionId,
   buildPacketId,
   computeDomainScore,
-  computeShingleSimilarity,
+  createSimilarityScorer,
   estimateTokens,
   normalizeRuleText,
   sha256Text,
 } from './types.mjs';
 
+import {decodePack} from '../hub-decode.mjs';
+/** @param {string} hubDir @returns {Map<string,C.IndexedPack>} */
 function loadRawHubPacksMap(hubDir) {
   const packsDir = path.join(hubDir, 'packs');
+  /** @type {Map<string,C.IndexedPack>} */
   const map = new Map();
   if (!fs.existsSync(packsDir)) return map;
   for (const ent of fs.readdirSync(packsDir, { withFileTypes: true })) {
     if (!ent.isFile() || !ent.name.toLowerCase().endsWith('.json')) continue;
     const abs = path.join(packsDir, ent.name);
     try {
-      const parsed = JSON.parse(fs.readFileSync(abs, 'utf8'));
-      const name = parsed.name || ent.name.replace(/\.json$/i, '');
-      map.set(name, {
-        name,
-        absPath: abs,
-        relFile: `packs/${ent.name}`,
-        description: String(parsed.description || ''),
-        extends: Array.isArray(parsed.extends) ? parsed.extends.map(String) : [],
-        rules: Array.isArray(parsed.rules) ? parsed.rules.map((r) => toPosix(String(r)).replace(/^rules\//, '')) : [],
-      });
+      const pack=decodePack(ent.name,fs.readFileSync(abs,'utf8'));
+      map.set(pack.name,{...pack,absPath:abs,relFile:pack.file});
     } catch {
       // ignore malformed pack JSON (caught by hubcheck)
     }
@@ -51,6 +47,7 @@ function loadRawHubPacksMap(hubDir) {
   return map;
 }
 
+/** @param {string} needle @param {string[]} candidates @returns {string|null} */
 function closestMatch(needle, candidates) {
   const clean = String(needle || '').toLowerCase().replace(/\.md$/i, '');
   for (const c of candidates) {
@@ -67,15 +64,18 @@ function closestMatch(needle, candidates) {
  *   targets: import('../registry.mjs').ResolvedOptimizationTargets,
  *   env?: NodeJS.ProcessEnv,
  * }} context
+ * @param {ReadonlyMap<string,import('../config-contracts.mjs').CanonicalRule[]>} [localHubRules]
  * @returns {import('./types.mjs').DomainOptimizationResult}
  */
-export function optimizeHubs({ targets, env = process.env }) {
+export function optimizeHubs({ targets, env = process.env }, localHubRules) {
   /** @type {import('./types.mjs').OptimizationAction[]} */
   const actions = [];
+  const similarity=createSimilarityScorer();
   /** @type {import('./types.mjs').SemanticReviewPacket[]} */
   const semanticPackets = [];
 
   // 1. Inspect each known hub repository
+  /** @type {Map<string,C.HubInventory>} */
   const localHubData = new Map(); // hubName -> { target, manifest, rules, packsMap, catalog }
   const gLoaded = loadGlobalConfig(env);
 
@@ -113,16 +113,14 @@ export function optimizeHubs({ targets, env = process.env }) {
     if (!manifest) continue;
 
     const rulesRoot = path.join(hubTarget.dir, 'rules');
-    const rules = loadCanonicalRulesFromDir(rulesRoot, 'rules');
+    const rules = localHubRules?.get(hubTarget.dir) ?? loadCanonicalRulesFromDir(rulesRoot, 'rules');
     const packsMap = loadRawHubPacksMap(hubTarget.dir);
-    const catalog = listHubCatalog(hubTarget.dir, { includeInherited: false, env });
 
     localHubData.set(hubTarget.name, {
-      target: hubTarget,
+      target: {name:hubTarget.name,dir:hubTarget.dir},
       manifest,
       rules,
       packsMap,
-      catalog,
     });
 
     const ruleSet = new Set(rules.map((r) => r.relPath));
@@ -167,7 +165,7 @@ export function optimizeHubs({ targets, env = process.env }) {
         });
       }
 
-      if (pack.rules.length === 0 && pack.extends.length === 0) {
+      if (pack.rules.length === 0 && pack.policies.length===0 && pack.extends.length === 0) {
         actions.push({
           id: buildActionId('hubs', 'empty_pack', `${hubTarget.name}:${pack.name}`),
           domain: 'hubs',
@@ -210,14 +208,15 @@ export function optimizeHubs({ targets, env = process.env }) {
   }
 
   // 2. Inspect hub subscriptions across global scope and target projects
+  /** @param {C.SubscriptionSet} input */
   const inspectSubscriptions = ({ scope, repoRoot, subs, cfgFile }) => {
     const scopeLabel = scope === 'global' ? 'global (~/.config/rulebook/config.json)' : path.basename(repoRoot);
-    const enabledSubs = (subs || []).filter((s) => s && s.enabled !== false);
+    const enabledSubs = subs.filter((s) => s && s.enabled !== false);
     if (enabledSubs.length === 0) return;
 
     for (const sub of enabledSubs) {
       const hubInfo = sub.name ? localHubData.get(sub.name) : null;
-      if (!hubInfo) continue;
+      if (!hubInfo || !sub.name) continue;
 
       const ruleRelSet = new Set(hubInfo.rules.map((r) => r.relPath));
       const packNameSet = new Set(hubInfo.packsMap.keys());
@@ -225,8 +224,8 @@ export function optimizeHubs({ targets, env = process.env }) {
       // Resolve all rules already covered by subscribed packs + requiredPacks
       const effectivePacks =
         (sub.packs?.length || 0) > 0 || (sub.include?.length || 0) > 0
-          ? [...new Set([...(hubInfo.manifest.requiredPacks || []), ...(sub.packs || [])])]
-          : [...new Set([...(hubInfo.manifest.requiredPacks || []), ...(hubInfo.manifest.defaultPacks || ['base'])])];
+          ? [...new Set([...hubInfo.manifest.requiredPacks, ...sub.packs])]
+          : [...new Set([...hubInfo.manifest.requiredPacks, ...hubInfo.manifest.defaultPacks])];
 
       const coveredByPacks = new Set();
       for (const pName of effectivePacks) {
@@ -259,7 +258,7 @@ export function optimizeHubs({ targets, env = process.env }) {
         }
       }
 
-      for (const rawInc of sub.include || []) {
+      for (const rawInc of sub.include) {
         const cleanInc = toPosix(String(rawInc)).replace(/^rules\//, '');
         const withMd = cleanInc.endsWith('.md') ? cleanInc : `${cleanInc}.md`;
         const strippedStem = cleanInc.replace(/^packs\//, '').replace(/\.(md|json)$/i, '');
@@ -353,7 +352,9 @@ export function optimizeHubs({ targets, env = process.env }) {
 
     // Check if hub subscription has upstream updates ready to pull
     const hubCheck = pullHubRules({ repoRoot, scope, check: true, env });
-    if (hubCheck.ok && !hubCheck.inSync && (hubCheck.conflicts?.length || 0) === 0) {
+    // A completed check returns ok:false for ordinary drift. Conflict and
+    // resolution failures never include the completed check's sync field.
+    if ('sync' in hubCheck && !hubCheck.inSync && !hubCheck.errors.length && !hubCheck.conflicts.length) {
       actions.push({
         id: buildActionId('hubs', 'pull_updates', `${scope}:${repoRoot || 'global'}`),
         domain: 'hubs',
@@ -381,7 +382,7 @@ export function optimizeHubs({ targets, env = process.env }) {
     inspectSubscriptions({
       scope: 'global',
       repoRoot: null,
-      subs: gLoaded.config.global.hubs || [],
+      subs: gLoaded.config.global.hubs,
       cfgFile: globalConfigPath(env),
     });
   }
@@ -392,57 +393,65 @@ export function optimizeHubs({ targets, env = process.env }) {
     inspectSubscriptions({
       scope: 'project',
       repoRoot,
-      subs: pLoaded.config.hubs || [],
+      subs: pLoaded.config.hubs,
       cfgFile: configPath(repoRoot),
     });
   }
 
   // 3. Cross-hub rule duplication without inheritance (`extends`)
-  const hubEntries = [...localHubData.values()];
-  let crossHubDuplicatePairs = 0;
-
-  const hubExtendsTransitively = (childName, ancestorName, visited = new Set()) => {
-    if (visited.has(childName)) return false;
-    visited.add(childName);
-    const info = localHubData.get(childName);
-    if (!info) return false;
-    for (const ext of info.manifest.extends || []) {
-      if (ext.name === ancestorName) return true;
-      if (hubExtendsTransitively(ext.name, ancestorName, visited)) return true;
+  const hubEntries=[...localHubData.values()].map(hub=>{
+    const indexed=hub.rules.map(rule=>{
+      const norm=normalizeRuleText(rule.body);
+      return {rule,norm,hash:sha256Text(norm)};
+    }).filter(entry=>entry.norm);
+    return {...hub,indexed,byHash:new Map(indexed.map(entry=>[entry.hash,entry]))};
+  });
+  let crossHubDuplicatePairs=0;
+  /** @type {Map<string,Set<string>>} */
+  const ancestors=new Map();
+  /** @param {string} name @returns {Set<string>} */
+  function parents(name){
+    const cached=ancestors.get(name);
+    if(cached) return cached;
+    /** @type {Set<string>} */
+    const found=new Set();
+    const pending=[name];
+    while(pending.length){
+      const current=pending.pop();
+      if(current===undefined) break;
+      for(const ext of localHubData.get(current)?.manifest.extends ?? []){
+        if(found.has(ext.name)) continue;
+        found.add(ext.name);
+        pending.push(ext.name);
+      }
     }
-    return false;
-  };
+    ancestors.set(name,found);
+    return found;
+  }
 
   for (let i = 0; i < hubEntries.length; i += 1) {
     for (let j = i + 1; j < hubEntries.length; j += 1) {
       const hubA = hubEntries[i];
       const hubB = hubEntries[j];
+      if(!hubA || !hubB) continue;
       const nameA = hubA.target.name;
       const nameB = hubB.target.name;
-      if (hubExtendsTransitively(nameA, nameB) || hubExtendsTransitively(nameB, nameA)) continue;
+      if (parents(nameA).has(nameB) || parents(nameB).has(nameA)) continue;
 
       const exactMatches = [];
       const nearMatches = [];
       let duplicateBytes = 0;
 
-      const mapA = new Map();
-      for (const rA of hubA.rules) {
-        const norm = normalizeRuleText(rA.body);
-        if (norm) mapA.set(sha256Text(norm), { rule: rA, norm });
-      }
-
-      for (const rB of hubB.rules) {
-        const normB = normalizeRuleText(rB.body);
-        if (!normB) continue;
-        const hashB = sha256Text(normB);
-        if (mapA.has(hashB)) {
-          const rA = mapA.get(hashB).rule;
+      const mapA=hubA.byHash;
+      for(const {rule:rB,norm:normB,hash:hashB} of hubB.indexed){
+        const rA=mapA.get(hashB)?.rule;
+        if(rA){
           const bytes = Buffer.byteLength(normB, 'utf8');
           exactMatches.push({ ruleA: rA.relPath, ruleB: rB.relPath, bytes });
           duplicateBytes += bytes;
         } else {
           for (const { rule: rA, norm: normA } of mapA.values()) {
-            const sim = computeShingleSimilarity(normA, normB);
+            const sim = similarity(normA, normB);
             if (sim >= 0.72) {
               const bytes = Math.min(Buffer.byteLength(normA, 'utf8'), Buffer.byteLength(normB, 'utf8'));
               nearMatches.push({ ruleA: rA.relPath, ruleB: rB.relPath, sim, bytes });
@@ -521,12 +530,12 @@ export function optimizeHubs({ targets, env = process.env }) {
   }
 
   // 4. Multi-repo local rule -> centralized hub promotion candidates (powered by machine registry + targets)
-  const candidateProjects = [...new Set([...targets.projects, ...Object.keys(targets.registry.workspaces || {})])]
+  const candidateProjects = [...new Set([...targets.projects, ...Object.keys(targets.registry.workspaces)])]
     .filter((p) => fs.existsSync(p) && loadConfig(p).exists);
 
   let promotionCandidateCount = 0;
   if (candidateProjects.length >= 2) {
-    /** @type {Map<string, Array<{ repoRoot: string, rule: object }>>} */
+    /** @type {Map<string, Array<{ repoRoot: string, rule: import("../config-contracts.mjs").CanonicalRule }>>} */
     const localRulesByHash = new Map();
     for (const proj of candidateProjects) {
       const localRules = loadCanonicalRules(proj).filter((r) => !isHubRuleRelPath(r.relPath));
@@ -536,7 +545,7 @@ export function optimizeHubs({ targets, env = process.env }) {
         if (!norm || norm.includes('Add repository-wide invariants, build/test commands')) continue;
         const h = sha256Text(norm);
         if (!localRulesByHash.has(h)) localRulesByHash.set(h, []);
-        localRulesByHash.get(h).push({ repoRoot: proj, rule: r });
+        localRulesByHash.get(h)?.push({ repoRoot: proj, rule: r });
       }
     }
 
@@ -549,6 +558,7 @@ export function optimizeHubs({ targets, env = process.env }) {
 
       promotionCandidateCount += 1;
       const sample = occurrences[0];
+      if(!sample) continue;
       const bytesPerCopy = Buffer.byteLength(sample.rule.body || '', 'utf8');
       const totalSaved = bytesPerCopy * (uniqueRepos.length - 1);
       const repoNames = uniqueRepos.map((r) => path.basename(r)).join(', ');

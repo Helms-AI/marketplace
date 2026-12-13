@@ -7,6 +7,10 @@
 // 6. S3StreamTransport (s3://bucket/key, r2://bucket/key) — Zero-dep AWS SigV4 archive & prefix stream + PUT push
 // 7. HttpsStreamTransport (https://.../hub.tar.gz|.zip|rulebook-hub.json) — Static CDN / Worker archive or manifest stream
 
+/** @import * as P from './provider-contracts.mjs' */
+/** @import {HubLocator,VirtualHubSnapshot,HubWriteChangeSet} from './types.mjs' */
+import {readGitHub,readMetadata,readDrivePage,readGist,readPackIndex,readManifestIndex} from './provider-decode.mjs';
+import {bucketPage,collectPages} from './pages.mjs';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import {
@@ -26,9 +30,10 @@ import {
 } from './auth.mjs';
 import { buildVirtualHubSnapshot } from './snapshot.mjs';
 
-const USER_AGENT = 'rulebook-hub-streamer/0.9.0';
+const USER_AGENT = 'rulebook-hub-streamer/0.10.0';
 const DEFAULT_HTTP_TIMEOUT_MS = 25_000;
 
+/** @param {string} url @param {RequestInit} [init] @param {number} [timeoutMs] @returns {Promise<Response>} */
 async function fetchWithTimeout(url, init = {}, timeoutMs = DEFAULT_HTTP_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -46,17 +51,28 @@ async function fetchWithTimeout(url, init = {}, timeoutMs = DEFAULT_HTTP_TIMEOUT
   }
 }
 
+/** @param {Response} res @returns {Promise<Buffer>} */
 async function readResponseBuffer(res) {
   const ab = await res.arrayBuffer();
   return Buffer.from(ab);
 }
 
+/** @param {string} subpath @param {string} relPath @returns {string} */
 function prefixWithSubpath(subpath, relPath) {
   const cleanSub = (subpath || '').replace(/^\/+|\/+$/g, '');
   const cleanRel = relPath.replace(/^\/+/, '');
   return cleanSub ? `${cleanSub}/${cleanRel}` : cleanRel;
 }
 
+/** Normalize legacy JavaScript inputs once for all write adapters.
+ * @param {HubWriteChangeSet} changeSet
+ * @returns {Array<[string,string]>}
+ */
+function writeEntries(changeSet) {
+  return Object.entries(changeSet.upserts || {}).map(([rel, content]) => [rel, String(content ?? '')]);
+}
+
+/** @param {VirtualHubSnapshot|null} currentSnapshot @param {HubWriteChangeSet} changeSet @returns {Record<string,string>} */
 function computeNextFilesMap(currentSnapshot, changeSet) {
   /** @type {Record<string, string>} */
   const next = { ...(currentSnapshot?.files || {}) };
@@ -64,9 +80,9 @@ function computeNextFilesMap(currentSnapshot, changeSet) {
     const norm = normalizeVirtualRelPath(del);
     if (norm) delete next[norm];
   }
-  for (const [rel, content] of Object.entries(changeSet.upserts || {})) {
+  for (const [rel, content] of writeEntries(changeSet)) {
     const norm = normalizeVirtualRelPath(rel);
-    if (norm) next[norm] = String(content ?? '');
+    if (norm) next[norm] = content;
   }
   return next;
 }
@@ -83,8 +99,8 @@ export const GitHubStreamTransport = {
   canHandle: (loc) => loc.transport === 'github',
 
   async fetchSnapshot(locator, { env = process.env, previousSnapshot = null } = {}) {
-    const apiBase = (env.RULEBOOK_GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
-    const codeloadBase = (env.RULEBOOK_GITHUB_CODELOAD_URL || 'https://codeload.github.com').replace(/\/+$/, '');
+    const apiBase = (env['RULEBOOK_GITHUB_API_URL'] || 'https://api.github.com').replace(/\/+$/, '');
+    const codeloadBase = (env['RULEBOOK_GITHUB_CODELOAD_URL'] || 'https://codeload.github.com').replace(/\/+$/, '');
     const token = resolveGitHubToken(env, { host: locator.host || 'github.com' });
     /** @type {Record<string, string>} */
     const authHeaders = token ? { authorization: `Bearer ${token}` } : {};
@@ -102,7 +118,7 @@ export const GitHubStreamTransport = {
         },
       });
       if (repoRes.ok) {
-        const repoJson = await repoRes.json();
+        const repoJson = await readGitHub(repoRes);
         targetRef = repoJson.default_branch || 'main';
       } else if (repoRes.status === 404 || repoRes.status === 401) {
         throw new Error(
@@ -129,7 +145,7 @@ export const GitHubStreamTransport = {
     }
     if (commitRes.ok) {
       etag = commitRes.headers.get('etag');
-      const commitJson = await commitRes.json();
+      const commitJson = await readGitHub(commitRes);
       commitSha = commitJson.sha || null;
       if (previousSnapshot && commitSha && previousSnapshot.revision === commitSha) {
         return { notModified: true, snapshot: previousSnapshot };
@@ -142,17 +158,12 @@ export const GitHubStreamTransport = {
 
     // Stream tarball (REST tarball endpoint when authenticated or custom API base; codeload fallback for anonymous public repos)
     const refOrSha = commitSha || targetRef || 'HEAD';
-    const useRestTarball = Boolean(token || env.RULEBOOK_GITHUB_API_URL);
+    const useRestTarball = Boolean(token || env['RULEBOOK_GITHUB_API_URL']);
     const tarballUrl = useRestTarball
       ? `${apiBase}/repos/${locator.owner}/${locator.repo}/tarball/${encodeURIComponent(refOrSha)}`
       : `${codeloadBase}/${locator.owner}/${locator.repo}/tar.gz/${encodeURIComponent(refOrSha)}`;
 
-    let tarRes = await fetchWithTimeout(tarballUrl, { headers: authHeaders });
-    if (!tarRes.ok && useRestTarball && !token && !env.RULEBOOK_GITHUB_API_URL) {
-      tarRes = await fetchWithTimeout(
-        `${codeloadBase}/${locator.owner}/${locator.repo}/tar.gz/${encodeURIComponent(refOrSha)}`,
-      );
-    }
+    const tarRes = await fetchWithTimeout(tarballUrl, { headers: authHeaders });
     if (!tarRes.ok) {
       throw new Error(`Failed to stream GitHub tarball "${tarballUrl}" (HTTP ${tarRes.status})`);
     }
@@ -173,7 +184,7 @@ export const GitHubStreamTransport = {
   },
 
   async pushChanges(locator, changeSet, { env = process.env } = {}) {
-    const apiBase = (env.RULEBOOK_GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+    const apiBase = (env['RULEBOOK_GITHUB_API_URL'] || 'https://api.github.com').replace(/\/+$/, '');
     const token = resolveGitHubToken(env, { host: locator.host || 'github.com' });
     if (!token) {
       return {
@@ -201,7 +212,7 @@ export const GitHubStreamTransport = {
           error: `GitHub repository "${locator.owner}/${locator.repo}" lookup failed (HTTP ${repoRes.status})`,
         };
       }
-      const repoJson = await repoRes.json();
+      const repoJson = await readGitHub(repoRes);
       branch = repoJson.default_branch || 'main';
     }
 
@@ -211,8 +222,8 @@ export const GitHubStreamTransport = {
       { headers },
     );
 
-    const upsertEntries = Object.entries(changeSet.upserts || {});
-    if ((refRes.status === 404 || refRes.status === 409) && upsertEntries.length > 0) {
+    const upsertEntries = writeEntries(changeSet);
+    if ((refRes.status === 404 || refRes.status === 409) && upsertEntries[0]) {
       // Seed empty repo with the first file via Contents API so Git Data API becomes active
       const [firstRel, firstContent] = upsertEntries[0];
       const seedPath = prefixWithSubpath(locator.subpath, firstRel);
@@ -237,7 +248,7 @@ export const GitHubStreamTransport = {
         };
       }
       if (upsertEntries.length === 1 && (!changeSet.deletes || changeSet.deletes.length === 0)) {
-        const seedJson = await seedRes.json();
+        const seedJson = await readGitHub(seedRes);
         return {
           ok: true,
           transport: 'github',
@@ -262,8 +273,9 @@ export const GitHubStreamTransport = {
       };
     }
 
-    const refJson = await refRes.json();
+    const refJson = await readGitHub(refRes);
     const parentCommitSha = refJson.object?.sha;
+    if (!parentCommitSha) throw new Error('Missing parent commit SHA');
     const commitLookup = await fetchWithTimeout(
       `${apiBase}/repos/${locator.owner}/${locator.repo}/git/commits/${parentCommitSha}`,
       { headers },
@@ -276,15 +288,16 @@ export const GitHubStreamTransport = {
         error: `Failed to inspect parent commit ${parentCommitSha} (HTTP ${commitLookup.status})`,
       };
     }
-    const parentCommitJson = await commitLookup.json();
+    const parentCommitJson = await readGitHub(commitLookup);
     const baseTreeSha = parentCommitJson.tree?.sha;
+    if (!baseTreeSha) throw new Error('Missing base tree SHA');
 
     const treeItems = [
       ...upsertEntries.map(([rel, content]) => ({
         path: prefixWithSubpath(locator.subpath, rel),
         mode: '100644',
         type: 'blob',
-        content: String(content ?? ''),
+        content,
       })),
       ...(changeSet.deletes || []).map((rel) => ({
         path: prefixWithSubpath(locator.subpath, rel),
@@ -311,7 +324,8 @@ export const GitHubStreamTransport = {
         error: `Failed to create GitHub Git tree (HTTP ${treeRes.status}): ${errText.slice(0, 240)}`,
       };
     }
-    const treeJson = await treeRes.json();
+    const treeJson = await readGitHub(treeRes);
+    if (!treeJson.sha) throw new Error('Missing tree SHA');
 
     const newCommitRes = await fetchWithTimeout(`${apiBase}/repos/${locator.owner}/${locator.repo}/git/commits`, {
       method: 'POST',
@@ -330,7 +344,8 @@ export const GitHubStreamTransport = {
         error: `Failed to create GitHub commit (HTTP ${newCommitRes.status})`,
       };
     }
-    const newCommitJson = await newCommitRes.json();
+    const newCommitJson = await readGitHub(newCommitRes);
+    if (!newCommitJson.sha) throw new Error('Missing commit SHA');
 
     const updateRefRes = await fetchWithTimeout(
       `${apiBase}/repos/${locator.owner}/${locator.repo}/git/refs/heads/${encodeURIComponent(branch)}`,
@@ -366,6 +381,7 @@ export const GitHubStreamTransport = {
 //    and also accepts plain `<rule>.md` files directly.
 // ============================================================================
 
+/** @param {string} gistFile @returns {string|null} */
 function decodeGistFilename(gistFile) {
   if (gistFile === 'rulebook-hub.json' || gistFile === 'README.md') return gistFile;
   if (gistFile.includes('__')) {
@@ -377,6 +393,7 @@ function decodeGistFilename(gistFile) {
   return normalizeVirtualRelPath(gistFile);
 }
 
+/** @param {string} relPath @returns {string} */
 function encodeGistFilename(relPath) {
   const norm = normalizeVirtualRelPath(relPath) || relPath;
   if (norm === 'rulebook-hub.json' || norm === 'README.md') return norm;
@@ -391,11 +408,11 @@ export const GistStreamTransport = {
   canHandle: (loc) => loc.transport === 'gist',
 
   async fetchSnapshot(locator, { env = process.env, previousSnapshot = null } = {}) {
-    const apiBase = (env.RULEBOOK_GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+    const apiBase = (env['RULEBOOK_GITHUB_API_URL'] || 'https://api.github.com').replace(/\/+$/, '');
     const token = resolveGitHubToken(env, { host: 'github.com' });
     const endpoint = locator.ref
-      ? `${apiBase}/gists/${encodeURIComponent(locator.gistId)}/${encodeURIComponent(locator.ref)}`
-      : `${apiBase}/gists/${encodeURIComponent(locator.gistId)}`;
+      ? `${apiBase}/gists/${encodeURIComponent(String(locator.gistId))}/${encodeURIComponent(locator.ref)}`
+      : `${apiBase}/gists/${encodeURIComponent(String(locator.gistId))}`;
 
     const res = await fetchWithTimeout(endpoint, {
       headers: {
@@ -410,10 +427,10 @@ export const GistStreamTransport = {
     if (!res.ok) {
       throw new Error(`Failed to stream GitHub Gist "${locator.gistId}" (HTTP ${res.status})`);
     }
-    const gistJson = await res.json();
+    const gistJson = await readGist(res);
     /** @type {Record<string, string>} */
     const files = {};
-    for (const [rawName, meta] of Object.entries(gistJson.files || {})) {
+    for (const [rawName, meta] of Object.entries(gistJson.files)) {
       if (!meta || typeof meta !== 'object') continue;
       const decoded = decodeGistFilename(rawName);
       if (!decoded || !isHubRelevantRelPath(decoded)) continue;
@@ -421,7 +438,8 @@ export const GistStreamTransport = {
         const rawRes = await fetchWithTimeout(meta.raw_url, {
           headers: token ? { authorization: `Bearer ${token}` } : {},
         });
-        if (rawRes.ok) files[decoded] = await rawRes.text();
+        if (!rawRes.ok) throw new Error(`Failed to download Gist file "${decoded}" (HTTP ${rawRes.status})`);
+        files[decoded] = await rawRes.text();
       } else if (typeof meta.content === 'string') {
         files[decoded] = meta.content;
       }
@@ -440,7 +458,7 @@ export const GistStreamTransport = {
   },
 
   async pushChanges(locator, changeSet, { env = process.env } = {}) {
-    const apiBase = (env.RULEBOOK_GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+    const apiBase = (env['RULEBOOK_GITHUB_API_URL'] || 'https://api.github.com').replace(/\/+$/, '');
     const token = resolveGitHubToken(env, { host: 'github.com' });
     if (!token) {
       return {
@@ -453,14 +471,14 @@ export const GistStreamTransport = {
 
     /** @type {Record<string, { content: string } | null>} */
     const gistFiles = {};
-    for (const [rel, content] of Object.entries(changeSet.upserts || {})) {
-      gistFiles[encodeGistFilename(rel)] = { content: String(content ?? '') };
+    for (const [rel, content] of writeEntries(changeSet)) {
+      gistFiles[encodeGistFilename(rel)] = { content };
     }
     for (const del of changeSet.deletes || []) {
       gistFiles[encodeGistFilename(del)] = null;
     }
 
-    const res = await fetchWithTimeout(`${apiBase}/gists/${encodeURIComponent(locator.gistId)}`, {
+    const res = await fetchWithTimeout(`${apiBase}/gists/${encodeURIComponent(String(locator.gistId))}`, {
       method: 'PATCH',
       headers: {
         authorization: `Bearer ${token}`,
@@ -477,7 +495,7 @@ export const GistStreamTransport = {
         error: `Failed to update Gist "${locator.gistId}" (HTTP ${res.status})`,
       };
     }
-    const updated = await res.json();
+    const updated = await readGist(res);
     const rev = Array.isArray(updated.history) && updated.history[0]?.version ? updated.history[0].version : null;
     return {
       ok: true,
@@ -502,7 +520,7 @@ export const GitLabStreamTransport = {
 
   async fetchSnapshot(locator, { env = process.env, previousSnapshot = null } = {}) {
     const apiBase = (
-      env.RULEBOOK_GITLAB_API_URL || `https://${locator.host || 'gitlab.com'}/api/v4`
+      env['RULEBOOK_GITLAB_API_URL'] || `https://${locator.host || 'gitlab.com'}/api/v4`
     ).replace(/\/+$/, '');
     const token = resolveGitLabToken(env, { host: locator.host || 'gitlab.com' });
     const projectId = encodeURIComponent(locator.namespace || '');
@@ -538,7 +556,7 @@ export const GitLabStreamTransport = {
 
   async pushChanges(locator, changeSet, { env = process.env, currentSnapshot = null } = {}) {
     const apiBase = (
-      env.RULEBOOK_GITLAB_API_URL || `https://${locator.host || 'gitlab.com'}/api/v4`
+      env['RULEBOOK_GITLAB_API_URL'] || `https://${locator.host || 'gitlab.com'}/api/v4`
     ).replace(/\/+$/, '');
     const token = resolveGitLabToken(env, { host: locator.host || 'gitlab.com' });
     if (!token) {
@@ -553,12 +571,12 @@ export const GitLabStreamTransport = {
     const projectId = encodeURIComponent(locator.namespace || '');
     const existingSet = new Set(Object.keys(currentSnapshot?.files || {}));
     const actions = [
-      ...Object.entries(changeSet.upserts || {}).map(([rel, content]) => {
+      ...writeEntries(changeSet).map(([rel, content]) => {
         const norm = normalizeVirtualRelPath(rel) || rel;
         return {
           action: existingSet.has(norm) ? 'update' : 'create',
           file_path: prefixWithSubpath(locator.subpath, norm),
-          content: String(content ?? ''),
+          content,
         };
       }),
       ...(changeSet.deletes || []).map((rel) => ({
@@ -588,7 +606,7 @@ export const GitLabStreamTransport = {
         error: `Failed to commit to GitLab "${locator.namespace}" (HTTP ${res.status})`,
       };
     }
-    const json = await res.json();
+    const json = await readMetadata(res);
     return {
       ok: true,
       transport: 'gitlab',
@@ -605,6 +623,7 @@ export const GitLabStreamTransport = {
 //    Streams tar directly over OpenSSH or `git archive --remote` with zero local clone!
 // ============================================================================
 
+/** @param {string} bin @param {string[]} args @param {P.ProcessOptions} [options] @returns {Promise<P.ProcessResult>} */
 function spawnCollectBuffer(bin, args, { env = process.env, inputBuffer = null, timeoutMs = 25_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
@@ -620,8 +639,8 @@ function spawnCollectBuffer(bin, args, { env = process.env, inputBuffer = null, 
       reject(new Error(`${bin} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
-    child.stdout.on('data', (chunk) => stdoutChunks.push(Buffer.from(chunk)));
-    child.stderr.on('data', (chunk) => stderrChunks.push(Buffer.from(chunk)));
+    child.stdout?.on('data', (chunk) => stdoutChunks.push(Buffer.from(chunk)));
+    child.stderr?.on('data', (chunk) => stderrChunks.push(Buffer.from(chunk)));
     child.on('error', (err) => {
       clearTimeout(timer);
       reject(err);
@@ -635,11 +654,12 @@ function spawnCollectBuffer(bin, args, { env = process.env, inputBuffer = null, 
       });
     });
     if (inputBuffer) {
-      child.stdin.end(inputBuffer);
+      child.stdin?.end(inputBuffer);
     }
   });
 }
 
+/** @param {string} value @returns {string} */
 function shellSingleQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
@@ -652,14 +672,14 @@ export const SshStreamTransport = {
   canHandle: (loc) => loc.transport === 'ssh',
 
   async fetchSnapshot(locator, { env = process.env } = {}) {
-    const sshBin = env.RULEBOOK_SSH_BIN || 'ssh';
-    const gitBin = env.RULEBOOK_GIT_BIN || 'git';
+    const sshBin = env['RULEBOOK_SSH_BIN'] || 'ssh';
+    const gitBin = env['RULEBOOK_GIT_BIN'] || 'git';
     const ref = locator.ref || 'HEAD';
     const targetHost = locator.user ? `${locator.user}@${locator.host}` : String(locator.host);
     const remotePath = String(locator.remotePath || '/');
 
     // Tier 1: Try `git archive --remote=...` if URL looks like a git repository
-    if (env.RULEBOOK_SSH_SKIP_GIT_ARCHIVE !== '1' && remotePath.endsWith('.git')) {
+    if (env['RULEBOOK_SSH_SKIP_GIT_ARCHIVE'] !== '1' && remotePath.endsWith('.git')) {
       const sshGitUrl = `ssh://${targetHost}${locator.port ? `:${locator.port}` : ''}/${remotePath.replace(/^\/+/, '')}`;
       const arch = await spawnCollectBuffer(gitBin, ['archive', `--remote=${sshGitUrl}`, '--format=tar', ref], { env });
       if (arch.code === 0 && arch.stdout.length > 0) {
@@ -702,14 +722,14 @@ export const SshStreamTransport = {
   },
 
   async pushChanges(locator, changeSet, { env = process.env } = {}) {
-    const sshBin = env.RULEBOOK_SSH_BIN || 'ssh';
+    const sshBin = env['RULEBOOK_SSH_BIN'] || 'ssh';
     const targetHost = locator.user ? `${locator.user}@${locator.host}` : String(locator.host);
     const remotePath = String(locator.remotePath || '/');
 
     /** @type {Record<string, string>} */
     const prefixedUpserts = {};
-    for (const [rel, content] of Object.entries(changeSet.upserts || {})) {
-      prefixedUpserts[prefixWithSubpath(locator.subpath, rel)] = String(content ?? '');
+    for (const [rel, content] of writeEntries(changeSet)) {
+      prefixedUpserts[prefixWithSubpath(locator.subpath, rel)] = content;
     }
     const tarPayload = createTarArchive(prefixedUpserts, { gzip: false });
 
@@ -761,11 +781,9 @@ export const SshStreamTransport = {
 //    zero-auth link-shared `.tar.gz`/`.zip` streaming, and Drive v3 cloneless uploads.
 // ============================================================================
 
+/** @param {string} apiBase @param {string} folderId @param {P.DriveAuth} auth @returns {Promise<P.DriveEntry[]>} */
 async function listDriveChildren(apiBase, folderId, auth) {
-  /** @type {Array<{ id: string, name: string, mimeType: string, md5Checksum?: string, modifiedTime?: string }>} */
-  const items = [];
-  let pageToken = '';
-  for (;;) {
+  return collectPages('Drive', async pageToken => {
     const params = new URLSearchParams({
       q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
       fields: 'nextPageToken,files(id,name,mimeType,md5Checksum,modifiedTime)',
@@ -782,18 +800,16 @@ async function listDriveChildren(apiBase, folderId, auth) {
     if (!res.ok) {
       throw new Error(`Google Drive folder listing failed for "${folderId}" (HTTP ${res.status})`);
     }
-    const json = await res.json();
-    for (const f of json.files || []) items.push(f);
-    if (!json.nextPageToken) break;
-    pageToken = json.nextPageToken;
-  }
-  return items;
+    const json = await readDrivePage(res);
+    return {items:json.files, next:json.nextPageToken};
+  });
 }
 
+/** @param {string} apiBase @param {string} rootFolderId @param {P.DriveAuth} auth @param {string} [prefix] @param {number} [depth] @returns {Promise<P.DriveFile[]>} */
 async function walkDriveHubFolder(apiBase, rootFolderId, auth, prefix = '', depth = 0) {
   if (depth > 6) return [];
   const children = await listDriveChildren(apiBase, rootFolderId, auth);
-  /** @type {Array<{ id: string, relPath: string, md5Checksum?: string, modifiedTime?: string }>} */
+  /** @type {P.DriveFile[]} */
   const discovered = [];
 
   for (const child of children) {
@@ -801,7 +817,7 @@ async function walkDriveHubFolder(apiBase, rootFolderId, auth, prefix = '', dept
     if (child.mimeType === 'application/vnd.google-apps.folder') {
       // Only traverse hub-relevant subdirectories (or subpath ancestors)
       const topSeg = rel.split('/')[0];
-      if (['packs', 'rules', 'policies'].includes(topSeg) || depth < 3) {
+      if (['packs', 'rules', 'policies'].includes(topSeg ?? '') || depth < 3) {
         const sub = await walkDriveHubFolder(apiBase, child.id, auth, rel, depth + 1);
         discovered.push(...sub);
       }
@@ -825,8 +841,8 @@ export const GoogleDriveStreamTransport = {
   canHandle: (loc) => loc.transport === 'gdrive',
 
   async fetchSnapshot(locator, { env = process.env } = {}) {
-    const apiBase = (env.RULEBOOK_GDRIVE_API_URL || 'https://www.googleapis.com/drive/v3').replace(/\/+$/, '');
-    const downloadUrl = (env.RULEBOOK_GDRIVE_DOWNLOAD_URL || 'https://drive.google.com/uc').replace(/\/+$/, '');
+    const apiBase = (env['RULEBOOK_GDRIVE_API_URL'] || 'https://www.googleapis.com/drive/v3').replace(/\/+$/, '');
+    const downloadUrl = (env['RULEBOOK_GDRIVE_DOWNLOAD_URL'] || 'https://drive.google.com/uc').replace(/\/+$/, '');
     const auth = resolveGoogleDriveAuth(env);
     const driveId = String(locator.driveId);
 
@@ -845,7 +861,7 @@ export const GoogleDriveStreamTransport = {
       if (!metaRes.ok) {
         throw new Error(`Google Drive metadata lookup for "${driveId}" failed (HTTP ${metaRes.status})`);
       }
-      const meta = await metaRes.json();
+      const meta = await readMetadata(metaRes);
 
       if (meta.mimeType === 'application/vnd.google-apps.folder') {
         const allEntries = await walkDriveHubFolder(apiBase, driveId, auth);
@@ -863,7 +879,7 @@ export const GoogleDriveStreamTransport = {
             if (!isHubRelevantRelPath(norm) && !norm.toLowerCase().endsWith('.md')) return null;
             return { ...item, normRel: norm };
           })
-          .filter(Boolean);
+          .filter(entry => entry !== null);
 
         /** @type {Record<string, string>} */
         const files = {};
@@ -946,8 +962,8 @@ export const GoogleDriveStreamTransport = {
   },
 
   async pushChanges(locator, changeSet, { env = process.env, currentSnapshot = null } = {}) {
-    const apiBase = (env.RULEBOOK_GDRIVE_API_URL || 'https://www.googleapis.com/drive/v3').replace(/\/+$/, '');
-    const uploadBase = (env.RULEBOOK_GDRIVE_UPLOAD_URL || 'https://www.googleapis.com/upload/drive/v3').replace(
+    const apiBase = (env['RULEBOOK_GDRIVE_API_URL'] || 'https://www.googleapis.com/drive/v3').replace(/\/+$/, '');
+    const uploadBase = (env['RULEBOOK_GDRIVE_UPLOAD_URL'] || 'https://www.googleapis.com/upload/drive/v3').replace(
       /\/+$/,
       '',
     );
@@ -975,7 +991,7 @@ export const GoogleDriveStreamTransport = {
         error: `Google Drive target "${driveId}" lookup failed (HTTP ${metaRes.status})`,
       };
     }
-    const meta = await metaRes.json();
+    const meta = await readMetadata(metaRes);
 
     // Archive file mode: upload updated `.tar.gz` or `.zip` atomically in 1 PATCH
     if (meta.mimeType !== 'application/vnd.google-apps.folder') {
@@ -1001,7 +1017,7 @@ export const GoogleDriveStreamTransport = {
           error: `Google Drive archive update failed (HTTP ${upRes.status})`,
         };
       }
-      const upJson = await upRes.json();
+      const upJson = await readMetadata(upRes);
       return {
         ok: true,
         transport: 'gdrive',
@@ -1010,18 +1026,25 @@ export const GoogleDriveStreamTransport = {
       };
     }
 
-    // Folder mode: ensure parent folders exist and upsert/delete individual Drive files
+    // This adapter supports folder upserts only. Reject mixed batches before writing.
+    if (changeSet.deletes?.length) {
+      return {ok:false,transport:'gdrive',revision:null,error:'Google Drive folder changes cannot include deletions.'};
+    }
+
     /** @type {Map<string, string>} */
     const folderIdCache = new Map([['', driveId]]);
+    /** @param {string} folderRel @returns {Promise<string>} */
     const ensureFolder = async (folderRel) => {
-      if (folderIdCache.has(folderRel)) return /** @type {string} */ (folderIdCache.get(folderRel));
+      const cached = folderIdCache.get(folderRel);
+      if (cached !== undefined) return cached;
       const parts = folderRel.split('/').filter(Boolean);
       let parentId = driveId;
       let built = '';
       for (const seg of parts) {
         built = built ? `${built}/${seg}` : seg;
-        if (folderIdCache.has(built)) {
-          parentId = /** @type {string} */ (folderIdCache.get(built));
+        const previous = folderIdCache.get(built);
+        if (previous !== undefined) {
+          parentId = previous;
           continue;
         }
         const children = await listDriveChildren(apiBase, parentId, auth);
@@ -1044,7 +1067,8 @@ export const GoogleDriveStreamTransport = {
           if (!createRes.ok) {
             throw new Error(`Failed creating Drive folder "${built}" (HTTP ${createRes.status})`);
           }
-          const created = await createRes.json();
+          const created = await readMetadata(createRes);
+          if (!created.id) throw new Error('Missing created folder identifier');
           folderIdCache.set(built, created.id);
           parentId = created.id;
         }
@@ -1052,7 +1076,7 @@ export const GoogleDriveStreamTransport = {
       return parentId;
     };
 
-    for (const [rel, content] of Object.entries(changeSet.upserts || {})) {
+    for (const [rel, content] of writeEntries(changeSet)) {
       const fullRel = prefixWithSubpath(locator.subpath, rel);
       const slash = fullRel.lastIndexOf('/');
       const parentRel = slash > 0 ? fullRel.slice(0, slash) : '';
@@ -1068,7 +1092,7 @@ export const GoogleDriveStreamTransport = {
           {
             method: 'PATCH',
             headers: { ...headers, 'content-type': `${mimeType}; charset=utf-8` },
-            body: String(content ?? ''),
+            body: content,
           },
         );
         if (!patchRes.ok) {
@@ -1090,7 +1114,7 @@ export const GoogleDriveStreamTransport = {
           `--${boundary}`,
           `Content-Type: ${mimeType}; charset=UTF-8`,
           '',
-          String(content ?? ''),
+          content,
           `--${boundary}--`,
         ].join('\r\n');
         const createRes = await fetchWithTimeout(
@@ -1130,6 +1154,7 @@ export const GoogleDriveStreamTransport = {
 //    Zero-dep AWS SigV4 signed archive (.tar.gz/.zip) OR prefix object streaming
 // ============================================================================
 
+/** @param {HubLocator} locator @param {string} objectKey @returns {string} */
 function buildS3ObjectUrl(locator, objectKey) {
   const cleanKey = String(objectKey || '').replace(/^\/+/, '');
   const encodedKey = cleanKey.split('/').filter(Boolean).map(encodeURIComponent).join('/');
@@ -1141,12 +1166,14 @@ function buildS3ObjectUrl(locator, objectKey) {
   return `https://${locator.bucket}.s3.${region}.amazonaws.com/${encodedKey}`;
 }
 
+/** @param {string} key @returns {boolean} */
 function isArchiveObjectKey(key) {
   return /\.(tar\.gz|tgz|tar|zip)$/i.test(String(key || ''));
 }
 
+/** @param {HubLocator} locator @param {string} method @param {string} url @param {P.ObjectRequest} [options] @returns {Promise<Response>} */
 async function s3SignedFetch(locator, method, url, { body = undefined, headers = {}, env = process.env } = {}) {
-  const creds = resolveS3Credentials(/** @type {'s3' | 'r2'} */ (locator.transport), env);
+  const creds = resolveS3Credentials(locator.transport === 'r2' ? 'r2' : 's3', env);
   const finalHeaders = creds
     ? signAwsSigV4Headers({
         method,
@@ -1160,7 +1187,7 @@ async function s3SignedFetch(locator, method, url, { body = undefined, headers =
         service: 's3',
       })
     : headers;
-  return fetchWithTimeout(url, { method, headers: finalHeaders, body });
+  return fetchWithTimeout(url, { method, headers: finalHeaders, ...(body ? {body} : {}) });
 }
 
 /** @type {import('./types.mjs').HubTransportAdapter<import('./types.mjs').HubLocator>} */
@@ -1206,20 +1233,21 @@ export const S3StreamTransport = {
     listUrl.searchParams.set('list-type', '2');
     if (prefix) listUrl.searchParams.set('prefix', prefix);
 
-    const listRes = await s3SignedFetch(locator, 'GET', listUrl.toString(), { env });
-    if (!listRes.ok) {
-      throw new Error(`Failed listing ${locator.transport.toUpperCase()} prefix "${locator.canonical}" (HTTP ${listRes.status})`);
-    }
-    const xml = await listRes.text();
-    const keyMatches = [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) =>
-      m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
-    );
+    const keyMatches = await collectPages('bucket', async token => {
+      if (token) listUrl.searchParams.set('continuation-token', token);
+      const listRes = await s3SignedFetch(locator, 'GET', listUrl.toString(), { env });
+      if (!listRes.ok) {
+        throw new Error(`Failed listing ${locator.transport.toUpperCase()} prefix "${locator.canonical}" (HTTP ${listRes.status})`);
+      }
+      return bucketPage(await listRes.text());
+    });
 
     const cleanSub = (locator.subpath || '').replace(/^\/+|\/+$/g, '');
     /** @type {Array<{ objectKey: string, rel: string }>} */
     const targets = [];
-    for (const objKey of keyMatches) {
-      let rel = prefix && objKey.startsWith(prefix) ? objKey.slice(prefix.length) : objKey;
+    for (const objKey of new Set(keyMatches)) {
+      if (!objKey.startsWith(prefix)) continue;
+      let rel = objKey.slice(prefix.length);
       if (cleanSub) {
         if (!rel.startsWith(`${cleanSub}/`)) continue;
         rel = rel.slice(cleanSub.length + 1);
@@ -1231,15 +1259,18 @@ export const S3StreamTransport = {
 
     /** @type {Record<string, string>} */
     const files = {};
-    await Promise.all(
-      targets.map(async (t) => {
+    // Large listings must not open a connection per object simultaneously.
+    const pending = targets.values();
+    async function download() {
+      for (const t of pending) {
         const objRes = await s3SignedFetch(locator, 'GET', buildS3ObjectUrl(locator, t.objectKey), { env });
         if (!objRes.ok) {
           throw new Error(`Failed reading ${locator.transport.toUpperCase()} object "${t.objectKey}" (HTTP ${objRes.status})`);
         }
         files[t.rel] = await objRes.text();
-      }),
-    );
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(8,targets.length)}, download));
 
     return buildVirtualHubSnapshot({
       files,
@@ -1278,10 +1309,10 @@ export const S3StreamTransport = {
     }
 
     const prefix = key ? `${key.replace(/\/+$/, '')}/` : '';
-    for (const [rel, content] of Object.entries(changeSet.upserts || {})) {
+    for (const [rel, content] of writeEntries(changeSet)) {
       const objKey = `${prefix}${prefixWithSubpath(locator.subpath, rel)}`;
       const putRes = await s3SignedFetch(locator, 'PUT', buildS3ObjectUrl(locator, objKey), {
-        body: Buffer.from(String(content ?? ''), 'utf8'),
+        body: Buffer.from(content, 'utf8'),
         headers: { 'content-type': rel.endsWith('.json') ? 'application/json' : 'text/markdown; charset=utf-8' },
         env,
       });
@@ -1296,7 +1327,11 @@ export const S3StreamTransport = {
     }
     for (const del of changeSet.deletes || []) {
       const objKey = `${prefix}${prefixWithSubpath(locator.subpath, del)}`;
-      await s3SignedFetch(locator, 'DELETE', buildS3ObjectUrl(locator, objKey), { env });
+      const deleted=await s3SignedFetch(locator, 'DELETE', buildS3ObjectUrl(locator, objKey), { env });
+      if (!deleted.ok) {
+        return {ok:false,transport:locator.transport,revision:null,
+          error:`Failed deleting ${locator.transport.toUpperCase()} object "${objKey}" (HTTP ${deleted.status})`};
+      }
     }
     return {
       ok: true,
@@ -1322,7 +1357,7 @@ export const HttpsStreamTransport = {
 
   async fetchSnapshot(locator, { env = process.env, previousSnapshot = null } = {}) {
     const rawUrl = String(locator.url);
-    const bearer = (env.RULEBOOK_HTTP_BEARER_TOKEN || '').trim();
+    const bearer = (env['RULEBOOK_HTTP_BEARER_TOKEN'] || '').trim();
     const baseHeaders = {
       ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
     };
@@ -1377,7 +1412,7 @@ export const HttpsStreamTransport = {
       throw new Error(`Failed to fetch HTTPS hub manifest "${manifestUrl}" (HTTP ${manRes.status})`);
     }
     const manifestText = await manRes.text();
-    const manifestObj = JSON.parse(manifestText);
+    const manifestObj = readManifestIndex(manifestText);
     /** @type {Record<string, string>} */
     const files = { 'rulebook-hub.json': manifestText };
 
@@ -1389,12 +1424,13 @@ export const HttpsStreamTransport = {
         ...(Array.isArray(manifestObj.requiredPacks) ? manifestObj.requiredPacks : []),
       ].map(String)),
     ];
+    /** @type {Set<string>} */
     const seenPacks = new Set();
     const ruleRels = new Set(Array.isArray(manifestObj.rules) ? manifestObj.rules.map(String) : []);
     const policyRels = new Set(Array.isArray(manifestObj.policies) ? manifestObj.policies.map(String) : []);
 
-    while (packQueue.length > 0) {
-      const packName = /** @type {string} */ (packQueue.shift());
+    // Array iteration visits parents appended below without shifting all queued packs.
+    for (const packName of packQueue) {
       if (seenPacks.has(packName) || packName.includes(':')) continue;
       seenPacks.add(packName);
       const packRel = `packs/${packName}.json`;
@@ -1402,7 +1438,7 @@ export const HttpsStreamTransport = {
       if (!packRes.ok) continue;
       const packText = await packRes.text();
       files[packRel] = packText;
-      const packObj = JSON.parse(packText);
+      const packObj = readPackIndex(packText);
       for (const parent of packObj.extends || []) {
         if (typeof parent === 'string' && !parent.includes(':') && !seenPacks.has(parent)) {
           packQueue.push(parent);

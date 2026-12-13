@@ -1,3 +1,4 @@
+/** @import * as C from './contracts.mjs' */
 // Domain optimizer: `optimize_policies`
 // Analyzes canonical executable security policies (.rules/policies/*.json & ~/.config/rulebook/policies/*.json):
 // - Duplicate policy rules within a file, across files, or duplicated across global & project scopes
@@ -57,23 +58,26 @@ const KNOWN_CLI_BINARIES = new Set([
   'az',
 ]);
 
+/** @param {import('../policy-contracts.mjs').Rule} rule @returns {string} */
 function rulePatternSignature(rule) {
   if (rule.kind === 'command') {
-    return `command:${JSON.stringify(rule.pattern || [])}`;
+    return `command:${JSON.stringify(rule.pattern)}`;
   }
   if (rule.kind === 'network') {
     return `network:${String(rule.protocol || 'any').toLowerCase()}:${String(rule.host || '').toLowerCase()}`;
   }
   if (rule.kind === 'host_executable') {
-    return `exec:${rule.name || ''}:${JSON.stringify([...(rule.paths || [])].sort())}`;
+    return `exec:${rule.name || ''}:${JSON.stringify([...rule.paths].sort())}`;
   }
   return `${rule.kind}:${JSON.stringify(rule)}`;
 }
 
+/** @param {import('../policy-contracts.mjs').Pattern} pattern @returns {string[]} */
 function sampleArgvFromPattern(pattern) {
-  return (pattern || []).map((tok) => (Array.isArray(tok) ? String(tok[0] ?? '') : tok === '*' ? '__any__' : String(tok)));
+  return pattern.map((tok) => (Array.isArray(tok) ? String(tok[0] ?? '') : tok === '*' ? '__any__' : String(tok)));
 }
 
+/** @param {import('../compiler-contracts.mjs').ResolvedRule[]} validRules @param {import('../policy-contracts.mjs').Policy[]} effectivePolicies */
 function scanProseCommandProhibitions(validRules, effectivePolicies) {
   const candidates = [];
   const seenCommands = new Set();
@@ -84,9 +88,9 @@ function scanProseCommandProhibitions(validRules, effectivePolicies) {
     let match;
     prohibitionLineRe.lastIndex = 0;
     while ((match = prohibitionLineRe.exec(body)) !== null) {
-      const rawSnippet = match[1].trim();
+      const rawSnippet = (match[1] ?? '').trim();
       const tokens = tokenizeCommand(rawSnippet);
-      if (tokens.length < 2) continue;
+      if (tokens.length < 2 || !tokens[0]) continue;
       const bin = path.basename(tokens[0]);
       if (!KNOWN_CLI_BINARIES.has(bin)) continue;
       // Ignore placeholders like `<path>` in the leading 2 prefix tokens
@@ -132,16 +136,17 @@ export function optimizePolicies({ targets, env = process.env }) {
   const semanticPackets = [];
 
   const globalPolLoaded = loadCanonicalPolicies({ scope: 'global', env });
-  const globalPolicies = globalPolLoaded.policies || [];
+  const globalPolicies = globalPolLoaded.policies;
   let analyzedPolicyCount = 0;
   let proseCandidateCount = 0;
 
   // Map global policy rules by signature -> max decision rank
+  /** @type {Map<string,C.DecisionEntry>} */
   const globalRuleDecisions = new Map();
   for (const pol of globalPolicies) {
-    for (const r of pol.rules || []) {
+    for (const r of pol.rules) {
       const sig = rulePatternSignature(r);
-      const dec = normalizeDecision(r.decision) || 'allow';
+      const dec = normalizeDecision('decision' in r?r.decision:undefined) || 'allow';
       const prev = globalRuleDecisions.get(sig);
       if (!prev || DECISION_RANK[dec] > DECISION_RANK[prev.decision]) {
         globalRuleDecisions.set(sig, { decision: dec, policyId: pol.id });
@@ -149,9 +154,11 @@ export function optimizePolicies({ targets, env = process.env }) {
     }
   }
 
+  /** @param {C.PolicySet} input */
   const analyzePolicySet = ({ scope, repoRoot, policies }) => {
     analyzedPolicyCount += policies.length;
     const scopeLabel = scope === 'global' ? 'global' : path.basename(repoRoot);
+    /** @type {Map<string,C.DecisionEntry>} */
     const seenPatternDecisions = new Map(); // sig -> { decision, policyId, absPath }
     const commandRules = [];
 
@@ -160,9 +167,9 @@ export function optimizePolicies({ targets, env = process.env }) {
       let hasIntraFileDup = false;
       let hasGlobalRedundant = false;
 
-      for (const r of pol.rules || []) {
+      for (const r of pol.rules) {
         const sig = rulePatternSignature(r);
-        const dec = normalizeDecision(r.decision) || 'allow';
+        const dec = normalizeDecision('decision' in r?r.decision:undefined) || 'allow';
         const fullSig = `${sig}::${dec}`;
 
         if (seenInsideFile.has(fullSig)) {
@@ -172,13 +179,13 @@ export function optimizePolicies({ targets, env = process.env }) {
 
         if (scope === 'project' && !pol.locked && globalRuleDecisions.has(sig)) {
           const gEntry = globalRuleDecisions.get(sig);
-          if (gEntry.decision === dec) {
+          if (gEntry?.decision === dec) {
             hasGlobalRedundant = true;
           }
         }
 
-        if (seenPatternDecisions.has(sig)) {
-          const prev = seenPatternDecisions.get(sig);
+        const prev = seenPatternDecisions.get(sig);
+        if (prev) {
           if (prev.decision !== dec) {
             actions.push({
               id: buildActionId('policies', 'contradiction', `${scope}:${repoRoot || 'global'}:${pol.id}:${sig}`),
@@ -242,6 +249,7 @@ export function optimizePolicies({ targets, env = process.env }) {
         if (i === j) continue;
         const broader = commandRules[i];
         const narrower = commandRules[j];
+        if(!broader || !narrower) continue;
         if (broader.rule.pattern.length >= narrower.rule.pattern.length) continue;
         const sample = sampleArgvFromPattern(narrower.rule.pattern);
         if (!matchPatternTokens(broader.rule.pattern, sample)) continue;
@@ -311,10 +319,10 @@ export function optimizePolicies({ targets, env = process.env }) {
   for (const repoRoot of targets.projects) {
     const pLoaded = loadConfig(repoRoot);
     if (!pLoaded.exists) continue;
-    const pPol = loadCanonicalPolicies({ scope: 'project', repoRoot, env }).policies || [];
+    const pPol = loadCanonicalPolicies({ scope: 'project', repoRoot, env }).policies;
     analyzePolicySet({ scope: 'project', repoRoot, policies: pPol });
 
-    const effective = loadEffectivePolicies({ repoRoot, env }).policies || [];
+    const effective = loadEffectivePolicies({ repoRoot, env }).policies;
     const pPlan = planProjections(repoRoot);
     const prose = scanProseCommandProhibitions(pPlan.validRules, effective);
     for (const cand of prose) {
