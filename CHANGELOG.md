@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.63.9] - 2026-12-13
+
+### Fixed
+
+- deploy crew 0.2.5 (#149) (c8bc73f)
+  Publish the verified crew package from Helms-AI/crew@5e23a9c.
+
 ## [1.63.8] - 2026-12-13
 
 ### Fixed
