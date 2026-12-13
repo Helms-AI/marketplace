@@ -3,6 +3,7 @@
 // Rulebook Health Scorecard + 3-tier Wizard plan, and executes approved auto-fixes safely.
 
 import fs from 'node:fs';
+import {commitFiles} from './transaction.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adoptScope, createBackupSnapshot } from './adopt.mjs';
@@ -12,12 +13,10 @@ import {
   buildEmbeddedSyncScript,
   removeEmptyParentDirs,
   removeRule,
-  upsertRule,
 } from './compiler.mjs';
 import {
   HUB_SUBDIR_NAME,
   PLUGIN_VERSION,
-  configPath,
   ensureRulesGitignore,
   globalRulesDir,
   loadConfig,
@@ -28,23 +27,32 @@ import {
   saveProjectConfig,
 } from './config.mjs';
 import { parseFrontmatter, serializeFrontmatter } from './frontmatter.mjs';
-import { removeGlobalRule, syncGlobal, upsertGlobalRule } from './global.mjs';
+import { removeGlobalRule, syncGlobal } from './global.mjs';
 import { pullHubRules, refactorHubInheritance, unregisterHub } from './hub.mjs';
-import { normalizeDecision } from './policy.mjs';
+import {readDocument} from './hub-decode.mjs';
+import {validatePolicyDocument} from './policy.mjs';
+/** @import * as O from './optimizers/contracts.mjs' */
+/** @import {OptimizationAction} from './optimizers/types.mjs' */
 import { resolveOptimizationTargets } from './registry.mjs';
 import { optimizeHubs } from './optimizers/hubs-optimizer.mjs';
 import { buildOptimizationQuestions } from './optimizers/interview.mjs';
 import { optimizePolicies } from './optimizers/policies-optimizer.mjs';
 import { optimizeRules } from './optimizers/rules-optimizer.mjs';
 import { optimizeRuleStorage } from './optimizers/storage-optimizer.mjs';
-import { extractMarkdownSections, scoreToGrade } from './optimizers/types.mjs';
+import {extractSharedSection} from './optimizers/extraction.mjs';
+import { scoreToGrade } from './optimizers/types.mjs';
+
+/** @param {import('./frontmatter-contracts.mjs').ParsedFields} fields @returns {fields is import('./frontmatter-contracts.mjs').ParsedFields & import('./frontmatter-contracts.mjs').SerializedFields} */
+function canSerialize(fields){
+  return Object.values(fields).every(value=>!Array.isArray(value) || !value.some(Array.isArray));
+}
 
 const LIB_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /** @type {ReadonlyArray<import('./optimizers/types.mjs').OptimizationDomain>} */
 export const ALL_OPTIMIZATION_DOMAINS = Object.freeze(['rules', 'storage', 'hubs', 'policies']);
 
-/** @type {Record<import('./optimizers/types.mjs').OptimizationDomain, import('./optimizers/types.mjs').OptimizerStrategy<object>>} */
+/** @type {Record<import('./optimizers/types.mjs').OptimizationDomain, import('./optimizers/types.mjs').OptimizerStrategy<O.AnalysisContext>>} */
 const STRATEGIES = Object.freeze({
   rules: { domain: 'rules', analyze: (ctx) => optimizeRules(ctx) },
   storage: { domain: 'storage', analyze: (ctx) => optimizeRuleStorage(ctx) },
@@ -55,18 +63,7 @@ const STRATEGIES = Object.freeze({
 /**
  * Run one or more optimization domains across intelligently resolved targets.
  *
- * @param {{
- *   domains?: ReadonlyArray<import('./optimizers/types.mjs').OptimizationDomain>,
- *   cwd?: string,
- *   scope?: 'project' | 'global' | 'both' | 'auto',
- *   repoPath?: string | null,
- *   repos?: string[],
- *   directories?: string[],
- *   hubNames?: string[],
- *   keepBackups?: number,
- *   maxBackupAgeDays?: number,
- *   env?: NodeJS.ProcessEnv,
- * }} [options]
+ * @param {O.AnalysisOptions} [options] @param {O.Strategies} [strategies] @returns {O.Report}
  */
 export function optimizeAll({
   domains = ALL_OPTIMIZATION_DOMAINS,
@@ -79,7 +76,7 @@ export function optimizeAll({
   keepBackups = 5,
   maxBackupAgeDays = 30,
   env = process.env,
-} = {}) {
+ } = {}, strategies={}) {
   const activeDomains = domains.filter((d) => Object.prototype.hasOwnProperty.call(STRATEGIES, d));
   const targets = resolveOptimizationTargets({
     cwd,
@@ -105,17 +102,24 @@ export function optimizeAll({
     env,
   };
 
+  /** @type {Partial<Record<import('./optimizers/types.mjs').OptimizationDomain,number>>} */
+  const domainScores={};
+  let totalScore=0;
   for (const dom of activeDomains) {
-    const res = STRATEGIES[dom].analyze(ctx);
+    const strategy=strategies[dom] ?? STRATEGIES[dom];
+    if(strategy.domain!==dom) throw new Error('Strategy registered under the wrong domain: '+dom);
+    const res=strategy.analyze(ctx);
+    if(res.domain!==dom) throw new Error('Strategy returned the wrong domain: '+dom);
     domainResults[dom] = res;
+    domainScores[dom]=res.score;
+    totalScore+=res.score;
     allActions.push(...res.actions);
     allSemanticPackets.push(...res.semanticPackets);
   }
 
-  const domainScores = Object.fromEntries(activeDomains.map((d) => [d, domainResults[d].score]));
   const overallScore =
     activeDomains.length > 0
-      ? Math.round(activeDomains.reduce((sum, d) => sum + domainResults[d].score, 0) / activeDomains.length)
+      ? Math.round(totalScore / activeDomains.length)
       : 100;
 
   const totalEstimatedBytesSaved = allActions.reduce((s, a) => s + a.estimatedBytesSaved, 0);
@@ -128,7 +132,6 @@ export function optimizeAll({
   const questions = buildOptimizationQuestions({
     actions: allActions,
     semanticPackets: allSemanticPackets,
-    targets,
   });
 
   const summary = {
@@ -164,8 +167,8 @@ export function optimizeAll({
         existsLocally: h.existsLocally,
         subscriberCount: h.subscribers.length,
       })),
-      trackedWorkspaceCount: Object.keys(targets.registry.workspaces || {}).length,
-      trackedHubCount: Object.keys(targets.registry.hubs || {}).length,
+      trackedWorkspaceCount: Object.keys(targets.registry.workspaces).length,
+      trackedHubCount: Object.keys(targets.registry.hubs).length,
       warnings: targets.warnings,
     },
     scorecard: {
@@ -197,54 +200,63 @@ export function optimizeAll({
   };
 }
 
+ /** @param {OptimizationAction} action @param {O.Execution} execution @returns {O.Outcome} */
 function executeSingleAction(action, { scopesToSync, env }) {
   const spec = action.applySpec;
   if (!spec) {
     return { id: action.id, ok: false, error: 'Action has no deterministic applySpec' };
   }
-  const payload = spec.payload || {};
+  const root=spec.repoRoot;
+  const project=()=>{
+    if(!root) throw new Error('Missing project directory');
+    return root;
+  };
 
   try {
     switch (spec.kind) {
       case 'normalize_rule_file': {
+        const {payload} = spec;
         const absPath = String(payload.absPath);
         if (!fs.existsSync(absPath)) return { id: action.id, ok: true, skipped: 'file already absent' };
         const raw = fs.readFileSync(absPath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
         const parsed = parseFrontmatter(raw);
         if (parsed.hasFrontmatter && parsed.errors.length === 0) {
+          if(!canSerialize(parsed.data)) throw new Error('Cannot rewrite nested metadata');
           const fm = serializeFrontmatter(parsed.data, {
             keyOrder: ['id', 'description', 'mode', 'paths', 'harnesses', 'priority', 'overrides', 'locked'],
             alwaysQuoteKeys: new Set(['description', 'paths', 'overrides']),
           });
-          fs.writeFileSync(absPath, `${fm}\n${parsed.body.trim()}\n`, 'utf8');
+          commitFiles(new Map([[absPath, `${fm}\n${parsed.body.trim()}\n`]]), new Map());
         } else {
-          fs.writeFileSync(absPath, raw, 'utf8');
+          commitFiles(new Map([[absPath, raw]]), new Map());
         }
         scopesToSync.add(spec.scope === 'global' ? 'global' : `project:${spec.repoRoot}`);
         return { id: action.id, ok: true, kind: spec.kind, targetPath: absPath };
       }
 
       case 'remove_canonical_rule': {
+        const {payload} = spec;
         const relPath = String(payload.relPath);
         const res =
           spec.scope === 'global'
             ? removeGlobalRule(relPath, { sync: false, env })
-            : removeRule(spec.repoRoot, relPath, { sync: false });
+            : removeRule(project(), relPath, { sync: false });
         scopesToSync.add(spec.scope === 'global' ? 'global' : `project:${spec.repoRoot}`);
         return { id: action.id, ok: res.ok, kind: spec.kind, removed: relPath, errors: res.errors };
       }
 
       case 'exclude_hub_rule_in_subscription': {
-        const loaded = loadConfig(spec.repoRoot);
+        const {payload} = spec;
+        const loaded = loadConfig(project());
         const hubName = String(payload.hubName);
         const ruleRel = String(payload.ruleRelInHub);
-        const nextHubs = (loaded.config.hubs || []).map((h) => {
+        const nextHubs = loaded.config.hubs.map((h) => {
           if (h.name !== hubName) return h;
-          const exclude = [...new Set([...(h.exclude || []), ruleRel])];
+          const exclude = [...new Set([...h.exclude, ruleRel])];
           return { ...h, exclude };
         });
-        saveProjectConfig(spec.repoRoot, { ...loaded.config, hubs: nextHubs });
-        const pull = pullHubRules({ repoRoot: spec.repoRoot, scope: 'project', check: false, env });
+        saveProjectConfig(project(), { ...loaded.config, hubs: nextHubs });
+        const pull = pullHubRules({ repoRoot: project(), scope: 'project', check: false, env });
         return { id: action.id, ok: pull.ok, kind: spec.kind, hubName, excluded: ruleRel };
       }
 
@@ -255,11 +267,12 @@ function executeSingleAction(action, { scopesToSync, env }) {
           dryRun: false,
           env,
         });
-        return { id: action.id, ok: res.ok, kind: spec.kind, changes: res.changes };
+        return { id: action.id, ok: res.ok, kind: spec.kind,  ...('changes' in res?{changes:res.changes}:{error:res.error}) };
       }
 
       case 'remove_directories': {
-        const dirs = Array.isArray(payload.dirs) ? payload.dirs : [];
+        const {payload} = spec;
+        const dirs = payload.dirs;
         let removedCount = 0;
         for (const d of dirs) {
           if (typeof d === 'string' && fs.existsSync(d)) {
@@ -271,8 +284,9 @@ function executeSingleAction(action, { scopesToSync, env }) {
       }
 
       case 'remove_files_and_sync': {
-        const files = Array.isArray(payload.files) ? payload.files : [];
-        const baseRoot = spec.scope === 'global' ? globalRulesDir(env) : rulesDir(spec.repoRoot);
+        const {payload} = spec;
+        const files = payload.files;
+        const baseRoot = spec.scope === 'global' ? globalRulesDir(env) : rulesDir(project());
         let removedCount = 0;
         for (const f of files) {
           if (typeof f === 'string' && fs.existsSync(f)) {
@@ -297,97 +311,103 @@ function executeSingleAction(action, { scopesToSync, env }) {
           dryRun: false,
           env,
         });
-        return { id: action.id, ok: res.ok, kind: spec.kind, adoptedRules: res.adoptedRules, backupId: res.backupId };
+        return { id: action.id, ok: res.ok, kind: spec.kind, ...('adoptedRules' in res?{adoptedRules:res.adoptedRules,backupId:res.backupId}:{}) };
       }
 
       case 'refresh_project_tooling': {
+        const {payload} = spec;
         if (payload.refreshEmbeddedSync) {
-          const syncTarget = path.join(rulesDir(spec.repoRoot), 'sync.mjs');
+          const syncTarget = path.join(rulesDir(project()), 'sync.mjs');
           fs.writeFileSync(syncTarget, buildEmbeddedSyncScript(LIB_DIR), { encoding: 'utf8', mode: 0o755 });
         }
         if (payload.updateConfigVersion) {
-          const loaded = loadConfig(spec.repoRoot);
+          const loaded = loadConfig(project());
           if (loaded.exists) {
-            saveProjectConfig(spec.repoRoot, { ...loaded.config, pluginVersion: PLUGIN_VERSION });
+            saveProjectConfig(project(), { ...loaded.config, pluginVersion: PLUGIN_VERSION });
           }
         }
         return { id: action.id, ok: true, kind: spec.kind, pluginVersion: PLUGIN_VERSION };
       }
 
       case 'repair_rules_gitignore': {
-        const changed = ensureRulesGitignore(spec.repoRoot);
+        const changed = ensureRulesGitignore(project());
         return { id: action.id, ok: true, kind: spec.kind, updated: changed };
       }
 
       case 'align_project_harnesses': {
-        const loaded = loadConfig(spec.repoRoot);
+        const {payload} = spec;
+        const loaded = loadConfig(project());
         const harnesses = Array.isArray(payload.harnesses) ? payload.harnesses : loaded.config.harnesses;
-        saveProjectConfig(spec.repoRoot, { ...loaded.config, harnesses, pluginVersion: PLUGIN_VERSION });
+        saveProjectConfig(project(), { ...loaded.config, harnesses, pluginVersion: PLUGIN_VERSION });
         scopesToSync.add(`project:${spec.repoRoot}`);
         return { id: action.id, ok: true, kind: spec.kind, harnesses };
       }
 
       case 'unregister_dead_hub': {
+        const {payload} = spec;
         const res = unregisterHub(String(payload.hubName), { env });
         return { id: action.id, ok: res.ok, kind: spec.kind, removed: payload.hubName };
       }
 
       case 'clean_hub_pack': {
+        const {payload} = spec;
         const packFile = String(payload.packFile);
-        const raw = JSON.parse(fs.readFileSync(packFile, 'utf8'));
-        raw.rules = Array.isArray(payload.cleanRules) ? payload.cleanRules : [];
-        fs.writeFileSync(packFile, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
+        const raw = readDocument(fs.readFileSync(packFile, 'utf8'));
+        raw.rules = payload.cleanRules;
+        commitFiles(new Map([[packFile, `${JSON.stringify(raw, null, 2)}\n`]]), new Map());
         return { id: action.id, ok: true, kind: spec.kind, packFile };
       }
 
       case 'remove_redundant_hub_include': {
+        const {payload} = spec;
         const hubName = String(payload.hubName);
         const includeEntry = String(payload.includeEntry);
         if (spec.scope === 'global') {
           const g = loadGlobalConfig(env);
-          g.config.global.hubs = (g.config.global.hubs || []).map((h) =>
-            h.name === hubName ? { ...h, include: (h.include || []).filter((x) => x !== includeEntry) } : h,
+          g.config.global.hubs = g.config.global.hubs.map((h) =>
+            h.name === hubName ? { ...h, include: h.include.filter((x) => x !== includeEntry) } : h,
           );
           saveGlobalConfig(g.config, env);
         } else {
-          const p = loadConfig(spec.repoRoot);
-          const nextHubs = (p.config.hubs || []).map((h) =>
-            h.name === hubName ? { ...h, include: (h.include || []).filter((x) => x !== includeEntry) } : h,
+          const p = loadConfig(project());
+          const nextHubs = p.config.hubs.map((h) =>
+            h.name === hubName ? { ...h, include: h.include.filter((x) => x !== includeEntry) } : h,
           );
-          saveProjectConfig(spec.repoRoot, { ...p.config, hubs: nextHubs });
+          saveProjectConfig(project(), { ...p.config, hubs: nextHubs });
         }
         return { id: action.id, ok: true, kind: spec.kind, removedInclude: includeEntry };
       }
 
       case 'fix_hub_pack_in_include': {
+        const {payload} = spec;
         const hubName = String(payload.hubName);
         const includeEntry = String(payload.includeEntry);
         const packName = String(payload.packName);
         if (spec.scope === 'global') {
           const g = loadGlobalConfig(env);
-          g.config.global.hubs = (g.config.global.hubs || []).map((h) => {
+          g.config.global.hubs = g.config.global.hubs.map((h) => {
             if (h.name !== hubName) return h;
             return {
               ...h,
-              packs: [...new Set([...(h.packs || []), packName])],
-              include: (h.include || []).filter((x) => x !== includeEntry),
+              packs: [...new Set([...h.packs, packName])],
+              include: h.include.filter((x) => x !== includeEntry),
             };
           });
           saveGlobalConfig(g.config, env);
           const pull = pullHubRules({ scope: 'global', check: false, env });
           return { id: action.id, ok: pull.ok, kind: spec.kind, hubName, movedToPacks: packName, pull };
         }
-        const p = loadConfig(spec.repoRoot);
-        const nextHubs = (p.config.hubs || []).map((h) => {
+        const p = loadConfig(project());
+        const nextHubs = p.config.hubs.map((h) => {
           if (h.name !== hubName) return h;
           return {
             ...h,
-            packs: [...new Set([...(h.packs || []), packName])],
-            include: (h.include || []).filter((x) => x !== includeEntry),
+            packs: [...new Set([...h.packs, packName])],
+            include: h.include.filter((x) => x !== includeEntry),
           };
         });
-        saveProjectConfig(spec.repoRoot, { ...p.config, hubs: nextHubs });
-        const pull = pullHubRules({ repoRoot: spec.repoRoot, scope: 'project', check: false, env });
+        saveProjectConfig(project(), { ...p.config, hubs: nextHubs });
+        const pull = pullHubRules({ repoRoot: project(), scope: 'project', check: false, env });
         return { id: action.id, ok: pull.ok, kind: spec.kind, hubName, movedToPacks: packName, pull };
       }
 
@@ -402,96 +422,36 @@ function executeSingleAction(action, { scopesToSync, env }) {
       }
 
       case 'dedupe_policy_file': {
+        const {payload} = spec;
         const filePath = String(payload.filePath);
-        const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-        const seen = new Set();
-        const deduped = [];
-        for (const r of raw.rules || []) {
-          const dec = normalizeDecision(r.decision) || r.decision;
-          const sig = JSON.stringify({ kind: r.kind, pattern: r.pattern, host: r.host, name: r.name, paths: r.paths, decision: dec });
-          if (seen.has(sig)) continue;
-          seen.add(sig);
-          deduped.push(r);
+        const raw=readDocument(fs.readFileSync(filePath,'utf8'));
+        const validation=validatePolicyDocument(raw,filePath);
+        if(!validation.ok || !Array.isArray(raw.rules)) throw new Error('Invalid policy file '+filePath);
+        /** @type {Set<string>} */
+        const seen=new Set();
+        const deduped=[];
+        for(const rule of raw.rules){
+          const signature=JSON.stringify(rule);
+          if(seen.has(signature)) continue;
+          seen.add(signature);
+          deduped.push(rule);
         }
         raw.rules = deduped;
-        fs.writeFileSync(filePath, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
+        commitFiles(new Map([[filePath, `${JSON.stringify(raw, null, 2)}\n`]]), new Map());
         scopesToSync.add(spec.scope === 'global' ? 'global' : `project:${spec.repoRoot}`);
         return { id: action.id, ok: true, kind: spec.kind, remainingRuleCount: deduped.length };
       }
 
       case 'extract_shared_section': {
-        const sharedRuleName = String(payload.sharedRuleName || 'shared-section.md');
-        const heading = String(payload.heading || 'Shared Rules');
-        const sectionBodyHash = String(payload.sectionBodyHash || '');
-        const sharedBlock = String(payload.sharedBlock || '');
-        const harnesses = Array.isArray(payload.harnesses) && payload.harnesses.length > 0 ? payload.harnesses : undefined;
-        const mode = String(payload.mode || 'always');
-        const priority = typeof payload.priority === 'number' ? payload.priority : 20;
-        const sourceFiles = Array.isArray(payload.sourceFiles) ? payload.sourceFiles : [];
-
-        // 1. Write the shared canonical rule
-        const upsertRes =
-          spec.scope === 'global'
-            ? upsertGlobalRule({
-                name: sharedRuleName,
-                mode,
-                description: heading,
-                harnesses,
-                priority,
-                body: sharedBlock,
-                sync: false,
-                env,
-              })
-            : upsertRule(spec.repoRoot, {
-                name: sharedRuleName,
-                mode,
-                description: heading,
-                harnesses,
-                priority,
-                body: sharedBlock,
-                sync: false,
-              });
-        if (!upsertRes.ok) {
-          return { id: action.id, ok: false, error: (upsertRes.errors || []).join('; ') };
-        }
-
-        // 2. Strip the extracted section block from each source rule (removing file if now empty)
-        const updatedSources = [];
-        for (const src of sourceFiles) {
-          if (!src?.absPath || !fs.existsSync(src.absPath)) continue;
-          if (path.resolve(src.absPath) === path.resolve(upsertRes.absPath || '')) continue;
-          const raw = fs.readFileSync(src.absPath, 'utf8').replace(/\r\n/g, '\n');
-          const parsed = parseFrontmatter(raw);
-          let nextBody = parsed.body;
-          const secs = extractMarkdownSections(nextBody);
-          const matchedSec = secs.find((s) => s.bodyHash === sectionBodyHash);
-          if (matchedSec && nextBody.includes(matchedSec.rawBlock)) {
-            nextBody = nextBody.replace(matchedSec.rawBlock, '').replace(/\n{3,}/g, '\n\n').trim();
-          }
-          if (!nextBody) {
-            if (spec.scope === 'global') removeGlobalRule(src.relPath, { sync: false, env });
-            else removeRule(spec.repoRoot, src.relPath, { sync: false });
-            updatedSources.push({ relPath: src.relPath, action: 'removed_empty' });
-          } else {
-            const fm = serializeFrontmatter(parsed.data, {
-              keyOrder: ['id', 'description', 'mode', 'paths', 'harnesses', 'priority', 'overrides', 'locked'],
-              alwaysQuoteKeys: new Set(['description', 'paths', 'overrides']),
-            });
-            fs.writeFileSync(src.absPath, `${fm}\n${nextBody}\n`, 'utf8');
-            updatedSources.push({ relPath: src.relPath, action: 'stripped_section' });
-          }
-        }
-        scopesToSync.add(spec.scope === 'global' ? 'global' : `project:${spec.repoRoot}`);
-        return {
-          id: action.id,
-          ok: true,
-          kind: spec.kind,
-          createdSharedRule: sharedRuleName,
-          updatedSources,
-        };
+        const {payload} = spec;
+        const root=spec.scope==='global'?globalRulesDir(env):rulesDir(project());
+        const result=extractSharedSection(payload,{root,env});
+        scopesToSync.add(spec.scope==='global'?'global':'project:'+project());
+        return {id:action.id,ok:true,kind:spec.kind,...result};
       }
 
       case 'refactor_hub_inheritance': {
+        const {payload} = spec;
         const res = refactorHubInheritance({
           childHubDir: String(payload.childHubDir),
           parentHubDir: String(payload.parentHubDir),
@@ -499,11 +459,10 @@ function executeSingleAction(action, { scopesToSync, env }) {
           commit: true,
           env,
         });
-        return { id: action.id, ok: res.ok, kind: spec.kind, ...res };
+        return { id: action.id, kind: spec.kind, ...res };
       }
 
-      default:
-        return { id: action.id, ok: false, error: `Unsupported optimization applySpec kind "${spec.kind}"` };
+
     }
   } catch (err) {
     return { id: action.id, ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -517,21 +476,7 @@ function executeSingleAction(action, { scopesToSync, env }) {
  * 3. Applies selected mutations (`actionIds` or `safeOnly: true`)
  * 4. Re-syncs affected scopes and runs post-apply `rules_audit` + `optimizeAll` verification.
  *
- * @param {{
- *   actionIds?: string[],
- *   safeOnly?: boolean,
- *   domains?: ReadonlyArray<import('./optimizers/types.mjs').OptimizationDomain>,
- *   cwd?: string,
- *   scope?: 'project' | 'global' | 'both' | 'auto',
- *   repoPath?: string | null,
- *   repos?: string[],
- *   directories?: string[],
- *   hubNames?: string[],
- *   keepBackups?: number,
- *   maxBackupAgeDays?: number,
- *   dryRun?: boolean,
- *   env?: NodeJS.ProcessEnv,
- * }} [options]
+ * @param {O.ApplyOptions} [options] @returns {O.Applied}
  */
 export function applyOptimizations({
   actionIds = [],
@@ -571,7 +516,7 @@ export function applyOptimizations({
 
   const unknownActionIds = [...requestedIds].filter((id) => !beforeReport.actions.some((a) => a.id === id));
 
-  if (dryRun || selected.length === 0) {
+  if (dryRun || selected.length === 0 || unknownActionIds.length > 0) {
     return {
       ok: unknownActionIds.length === 0,
       dryRun: Boolean(dryRun),
@@ -579,8 +524,9 @@ export function applyOptimizations({
       selectedActions: selected,
       unknownActionIds,
       beforeScorecard: beforeReport.scorecard,
-      message:
-        selected.length === 0
+      message: unknownActionIds.length
+        ? 'Unknown action IDs. Refresh the optimization report before applying changes.'
+        : selected.length === 0
           ? requestedIds.size === 0 && !safeOnly
             ? 'Pass action_ids: [...] or safe_only: true to select optimization actions to apply.'
             : 'No matching auto-fixable actions to apply.'
@@ -595,7 +541,7 @@ export function applyOptimizations({
 
   for (const act of selected) {
     const touch = act.applySpec?.touchFiles || [];
-    if (touch.length === 0) continue;
+    if (!act.applySpec || touch.length === 0) continue;
     if (act.applySpec.scope === 'project' && act.applySpec.repoRoot) {
       const list = projectBackupFiles.get(act.applySpec.repoRoot) || [];
       list.push(...touch);
@@ -626,6 +572,7 @@ export function applyOptimizations({
     if (snap) backups.push({ scope: 'project', repoRoot: projRoot, backupId: snap.backupId, fileCount: snap.files.length });
   }
 
+  /** @type {Set<string>} */
   const scopesToSync = new Set();
   const applied = [];
   for (const act of selected) {
@@ -633,10 +580,11 @@ export function applyOptimizations({
   }
 
   // Re-sync affected scopes
+  /** @type {Record<string,import('./compiler-contracts.mjs').Sync>} */
   const syncResults = {};
   for (const key of scopesToSync) {
     if (key === 'global') {
-      syncResults.global = syncGlobal({ check: false, env });
+      syncResults['global'] = syncGlobal({ check: false, env });
     } else if (key.startsWith('project:')) {
       const projRoot = key.slice('project:'.length);
       syncResults[projRoot] = applySync(projRoot, { check: false });
@@ -644,9 +592,10 @@ export function applyOptimizations({
   }
 
   // Post-apply audit & after-scorecard
+  /** @type {Record<string,import('./compiler-contracts.mjs').Summary>} */
   const audits = {};
   if (beforeReport.targets.includeGlobal && loadGlobalConfig(env).config.global.installed) {
-    audits.global = auditGlobalRepo(env).summary;
+    audits['global'] = auditGlobalRepo(env).summary;
   }
   for (const projRoot of beforeReport.targets.projects) {
     if (loadConfig(projRoot).exists) {
@@ -667,7 +616,7 @@ export function applyOptimizations({
     env,
   });
 
-  const allAppliedOk = applied.every((r) => r.ok) && unknownActionIds.length === 0 &&
+  const allAppliedOk = applied.every((r) => r.ok) &&
     Object.values(syncResults).every((result) => result.ok) &&
     Object.values(audits).every((summary) => summary.errors === 0);
   return {

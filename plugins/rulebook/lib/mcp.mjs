@@ -1,3 +1,8 @@
+import {defined} from './cli-options.mjs';
+/** @import * as M from './mcp-contracts.mjs' */
+import {configText,configShape} from './config-decode.mjs';
+import {validatePolicyDocument} from './policy.mjs';
+
 // Zero-dependency stdio JSON-RPC 2.0 MCP server for rulebook.
 // Exposes per-provider reference docs (tools + resources), project & global rule tools,
 // unified status, and optional centralized hub repository tools.
@@ -93,7 +98,7 @@ import { VALID_HARNESSES, VALID_MODES } from './frontmatter.mjs';
 
 const LIB_DIR = fileURLToPath(new URL('.', import.meta.url));
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
-const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const PROTOCOL_VERSIONS = /** @type {const} */ (['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
 
 /**
  * SEP-1865 UI metadata for the dashboard resource. The studio draws its own Helms frame, so the
@@ -102,6 +107,7 @@ const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05
  * @typedef {{ prefersBorder: boolean, csp: { resourceDomains: string[] } }} DashboardUiMeta
  * @returns {{ ui: DashboardUiMeta }}
  */
+/** @returns {M.ResourceMeta} */
 function dashboardResourceMeta() {
   return {
     ui: {
@@ -111,46 +117,53 @@ function dashboardResourceMeta() {
   };
 }
 
+class ArgumentError extends Error {}
+
+/** @template {M.Schema} S @param {S} schema @param {unknown} args @returns {asserts args is M.Args<S>} */
 function validateArgs(schema, args) {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) {
-    throw new Error('Tool arguments must be an object');
+    throw new ArgumentError('Tool arguments must be an object');
   }
-  const props = schema.properties ?? {};
+  const props = schema.properties;
   const required = schema.required ?? [];
   for (const key of required) {
-    if (args[key] === undefined) {
-      throw new Error(`Missing required argument "${key}"`);
+    if (!Object.hasOwn(args,key) || Reflect.get(args,key) === undefined) {
+      throw new ArgumentError(`Missing required argument "${key}"`);
     }
   }
   if (schema.additionalProperties === false) {
     for (const key of Object.keys(args)) {
       if (!Object.prototype.hasOwnProperty.call(props, key)) {
-        throw new Error(`Unknown argument "${key}"`);
+        throw new ArgumentError(`Unknown argument "${key}"`);
       }
     }
   }
   for (const [key, val] of Object.entries(args)) {
-    if (val === undefined) continue;
+    if (val === undefined) throw new ArgumentError('Undefined argument '+key);
     const def = props[key];
     if (!def) continue;
     if (def.type === 'string') {
-      if (typeof val !== 'string') throw new Error(`Argument "${key}" must be a string`);
+      if (typeof val !== 'string') throw new ArgumentError(`Argument "${key}" must be a string`);
       if (def.enum && !def.enum.includes(val)) {
-        throw new Error(`Argument "${key}" must be one of: ${def.enum.join(', ')}`);
+        throw new ArgumentError(`Argument "${key}" must be one of: ${def.enum.join(', ')}`);
       }
     } else if (def.type === 'boolean') {
-      if (typeof val !== 'boolean') throw new Error(`Argument "${key}" must be a boolean`);
+      if (typeof val !== 'boolean') throw new ArgumentError(`Argument "${key}" must be a boolean`);
     } else if (def.type === 'integer') {
       if (typeof val !== 'number' || !Number.isInteger(val)) {
-        throw new Error(`Argument "${key}" must be an integer`);
+        throw new ArgumentError(`Argument "${key}" must be an integer`);
       }
     } else if (def.type === 'array') {
-      if (!Array.isArray(val)) throw new Error(`Argument "${key}" must be an array`);
+      if (!Array.isArray(val)) throw new ArgumentError(`Argument "${key}" must be an array`);
+      if(!def.items && val.length){
+        const check=validatePolicyDocument({id:'argument',rules:val});
+        if(!check.ok) throw new ArgumentError(check.errors.join('; '));
+      }
       if (def.items?.type === 'string') {
         for (const item of val) {
-          if (typeof item !== 'string') throw new Error(`Every item in "${key}" must be a string`);
+          if (typeof item !== 'string') throw new ArgumentError(`Every item in "${key}" must be a string`);
           if (def.items.enum && !def.items.enum.includes(item)) {
-            throw new Error(`Invalid item "${item}" in "${key}" (allowed: ${def.items.enum.join(', ')})`);
+            throw new ArgumentError(`Invalid item "${item}" in "${key}" (allowed: ${def.items.enum.join(', ')})`);
           }
         }
       }
@@ -158,24 +171,41 @@ function validateArgs(schema, args) {
   }
 }
 
+/**
+ * Capture the schema before erasing the individual command type for dispatch.
+ * @template {M.Schema} S
+ * @template {object} R
+ * @param {M.Definition<S,R>} definition
+ * @returns {M.Command}
+ */
+function command({handler,...info}) {
+  return {...info,invoke(input){
+    validateArgs(info.inputSchema,input);
+    return handler(input);
+  }};
+}
+
+/** @param {M.Target} args @param {string} defaultCwd @returns {string} */
 function resolveTargetRepo(args, defaultCwd) {
   if (args.repo_path) return path.resolve(args.repo_path);
   return resolveRepoRoot(defaultCwd);
 }
 
+/** @template {object} T @param {T} payload @param {M.Hints} [options] @returns {T} */
 function attachOptimizationHints(
   payload,
   { repoRoot = null, scope = 'auto', includeQuestions = false, domains = undefined, env = process.env } = {},
 ) {
-  if (!payload || typeof payload !== 'object' || payload.ok === false) return payload;
+  if (!payload || typeof payload !== 'object' || ('ok' in payload && payload.ok === false)) return payload;
   try {
     const nudge = evaluateLifecycleNudge({
       point: 'mcp-tool',
       repoRoot,
       env,
     });
+    /** @type {import('./optimizers/contracts.mjs').Report['questions']} */
     let questions = [];
-    if (includeQuestions && env.RULEBOOK_NO_OPTIMIZE_HINTS !== '1') {
+    if (includeQuestions && env['RULEBOOK_NO_OPTIMIZE_HINTS'] !== '1') {
       const opt = optimizeAll({
         domains: domains || ALL_OPTIMIZATION_DOMAINS,
         cwd: repoRoot || process.cwd(),
@@ -183,7 +213,7 @@ function attachOptimizationHints(
         repoPath: repoRoot,
         env,
       });
-      questions = opt.questions || [];
+      questions = opt.questions;
     }
     return {
       ...payload,
@@ -196,32 +226,33 @@ function attachOptimizationHints(
   return payload;
 }
 
+/** @param {string} [defaultCwd] @param {NodeJS.ProcessEnv} [env] @returns {M.Command[]} */
 function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
-  const lifecycleProperties = {
+  const lifecycleProperties = /** @type {const} */ ({
     owner: { type: 'string' }, rationale: { type: 'string' },
     status: { type: 'string', enum: ['active', 'deprecated'] },
     review_after: { type: 'string' }, expires_at: { type: 'string' },
     requires: { type: 'array', items: { type: 'string' } },
     conflicts_with: { type: 'array', items: { type: 'string' } },
     supersedes: { type: 'array', items: { type: 'string' } },
-  };
-  const repoPathProp = {
+  });
+  const repoPathProp = /** @type {const} */ ({
     type: 'string',
     description: 'Absolute or relative path to the target repository (defaults to current workspace root; ignored when scope is "global").',
-  };
-  const scopeProp = {
+  });
+  const scopeProp = /** @type {const} */ ({
     type: 'string',
     enum: ['project', 'global'],
     description: 'Target scope: "project" (.rules/ in repo, default) or "global" (~/.config/rulebook/ across all projects).',
-  };
+  });
 
   return [
     // --- Provider Reference Documentation Tools ---
-    {
+    command({
       name: 'docs_list',
       description:
         'List bundled official provider reference docs for Claude Code, OpenAI Codex, and Google Antigravity (rules discovery, frontmatter, globs, budgets, execpolicy, plugins).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -231,14 +262,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Optional provider filter.',
           },
         },
-      },
-      handler: (a) => ({ ok: true, docs: listDocs({ provider: a.provider }) }),
-    },
-    {
+      }),
+      handler: (a) => ({ ok: true, docs: listDocs(defined({ provider: a.provider })) }),
+    }),
+    command({
       name: 'docs_read',
       description:
         'Read one bundled provider reference doc in full (including official source URLs) to ground cross-provider rule authoring and updates.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -256,18 +287,18 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Topic filename stem (e.g. "modular-rules", "execpolicy-rules", "plugins", "index").',
           },
         },
-      },
+      }),
       handler: (a) => {
-        const doc = readDoc({ uri: a.uri, provider: a.provider, topic: a.topic });
+        const doc = readDoc(defined({ uri: a.uri, provider: a.provider, topic: a.topic }));
         if (!doc) throw new Error('Reference document not found. Call docs_list to see available URIs and topics.');
         return { ok: true, doc };
       },
-    },
-    {
+    }),
+    command({
       name: 'docs_search',
       description:
         'Search across all bundled Claude Code, Codex, and Antigravity rules and plugin documentation by keyword or tag.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         required: ['query'],
@@ -279,18 +310,18 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           provider: { type: 'string', enum: VALID_PROVIDERS, description: 'Optional provider scope.' },
           limit: { type: 'integer', description: 'Maximum results to return (default 6, max 20).' },
         },
-      },
+      }),
       handler: (a) => ({
         ok: true,
         query: a.query,
-        results: searchDocs(a.query, { provider: a.provider, limit: a.limit ?? 6 }),
+        results: searchDocs(a.query, defined({ provider: a.provider, limit: a.limit ?? 6 })),
       }),
-    },
-    {
+    }),
+    command({
       name: 'docs_matrix',
       description:
         'Return targeted cross-provider authoring guidance and per-harness constraints for a rule mode or concern (including "global" and "hub") before creating or updating a rule.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -300,36 +331,36 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Rule mode or cross-provider topic (defaults to "all").',
           },
         },
-      },
+      }),
       handler: (a) => {
         const result = getCrossProviderMatrix(a.topic ?? 'all');
         if (!result) throw new Error(`Unknown matrix topic "${a.topic}". Valid topics: ${MATRIX_TOPICS.join(', ')}`);
         return { ok: true, ...result };
       },
-    },
+    }),
 
     // --- Status & Canonical Rule Management Tools (Project & Global Scopes) ---
-    {
+    command({
       name: 'rules_status',
       description:
         'Inspect unified rulebook state: whether project (.rules/config.json) and global (~/.config/rulebook/config.json) scopes are initialized, in sync, and subscribed to any registered centralized hub.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
           repo_path: repoPathProp,
         },
-      },
+      }),
       handler: (a) => {
         const repoRoot = resolveTargetRepo(a, defaultCwd);
         return attachOptimizationHints(getRulebookStatus(repoRoot, env), { repoRoot, env });
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_init',
       description:
         'Initialize canonical rules at project scope (.rules/) or global scope (~/.config/rulebook/) and generate cross-harness projections.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -355,10 +386,10 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           force: { type: 'boolean' },
           dry_run: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         if ((a.scope ?? 'project') === 'global') {
-          return initGlobal({
+          return initGlobal(defined({
             harnesses: a.harnesses,
             rootFileMode: a.agents_md_mode,
             claudeOnDemand: a.claude_on_demand,
@@ -367,10 +398,10 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             force: Boolean(a.force),
             dryRun: Boolean(a.dry_run),
             env,
-          });
+          }));
         }
         const repoRoot = resolveTargetRepo(a, defaultCwd);
-        const res = initRepo(repoRoot, {
+        const res = initRepo(repoRoot, defined({
           harnesses: a.harnesses,
           agentsMdMode: a.agents_md_mode,
           claudeOnDemand: a.claude_on_demand,
@@ -380,23 +411,23 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           force: Boolean(a.force),
           dryRun: Boolean(a.dry_run),
           libDir: LIB_DIR,
-        });
+        }));
         if (res.ok && !a.dry_run) recordWorkspace(repoRoot, { env });
         return res;
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_list',
       description:
         'List all canonical rules in project (.rules/) or global (~/.config/rulebook/rules/) scope with mode, paths, description, overrides, metrics, and projected files.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
           scope: scopeProp,
           repo_path: repoPathProp,
         },
-      },
+      }),
       handler: (a) => {
         if ((a.scope ?? 'project') === 'global') {
           const plan = planGlobalProjections(env);
@@ -452,12 +483,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           })),
         };
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_read',
       description:
         'Read one canonical rule (project or global scope) along with parsed metadata and exact compiled projection previews.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         required: ['name'],
@@ -469,7 +500,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Rule name or relative path (e.g. "api", "frontend/react.md", or "hub/personal/global/core.md").',
           },
         },
-      },
+      }),
       handler: (a) => {
         const relPath = normalizeRuleRelPath(a.name);
         if ((a.scope ?? 'project') === 'global') {
@@ -478,9 +509,11 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           if (!rule) throw new Error(`Global rule "${relPath}" not found`);
           const plan = planGlobalProjections(env);
           const projPaths = plan.ruleProjections.get(relPath) ?? [];
+          /** @type {Record<string,string>} */
           const previews = {};
           for (const p of projPaths) {
-            if (plan.projections.has(p)) previews[p] = plan.projections.get(p).content;
+            const projection=plan.projections.get(p);
+            if(projection) previews[p]=projection.content;
           }
           return { ok: true, scope: 'global', rule: { ...rule, projections: projPaths }, previews };
         }
@@ -489,9 +522,11 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
         if (!rule) throw new Error(`Canonical rule ".rules/${relPath}" not found`);
         const plan = planProjections(repoRoot);
         const projPaths = plan.ruleProjections.get(relPath) ?? [];
+        /** @type {Record<string,string>} */
         const previews = {};
         for (const p of projPaths) {
-          if (plan.projections.has(p)) previews[p] = plan.projections.get(p).content;
+          const projection=plan.projections.get(p);
+          if(projection) previews[p]=projection.content;
         }
         return {
           ok: true,
@@ -511,12 +546,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           previews,
         };
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_upsert',
       description:
         'Create or update a canonical rule (project or global scope) with validated frontmatter, optional hub rule override, automatic sync, and budget/lint diagnostics.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         required: ['name', 'mode', 'body'],
@@ -543,10 +578,10 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           sync: { type: 'boolean' },
           force: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         if ((a.scope ?? 'project') === 'global') {
-          const result = upsertGlobalRule({
+          const result = upsertGlobalRule(defined({
             name: a.name,
             mode: a.mode,
             description: a.description,
@@ -560,7 +595,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             sync: a.sync ?? true,
             force: Boolean(a.force),
             env,
-          });
+          }));
           if (!result.ok) return { ...result, guidance: getCrossProviderMatrix(a.mode) };
           const audit = auditGlobalRepo(env);
           return attachOptimizationHints(
@@ -569,7 +604,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           );
         }
         const repoRoot = resolveTargetRepo(a, defaultCwd);
-        const result = upsertRule(repoRoot, {
+        const result = upsertRule(repoRoot, defined({
           name: a.name,
           mode: a.mode,
           description: a.description,
@@ -582,7 +617,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           body: a.body,
           sync: a.sync ?? true,
           force: Boolean(a.force),
-        });
+        }));
         if (!result.ok) return { ...result, guidance: getCrossProviderMatrix(a.mode) };
         recordWorkspace(repoRoot, { env });
         const audit = auditRepo(repoRoot, { env });
@@ -591,11 +626,11 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           { repoRoot, scope: 'auto', includeQuestions: true, domains: ['rules', 'policies'], env },
         );
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_remove',
       description: 'Delete a canonical rule (project or global scope) and prune its generated harness projections.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         required: ['name'],
@@ -605,19 +640,19 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           name: { type: 'string' },
           sync: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         if ((a.scope ?? 'project') === 'global') {
           return removeGlobalRule(a.name, { sync: a.sync ?? true, env });
         }
         return removeRule(resolveTargetRepo(a, defaultCwd), a.name, { sync: a.sync ?? true });
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_sync',
       description:
         'Compile canonical rules into harness projections for project or global scope (or verify zero drift with check: true).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -626,7 +661,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           check: { type: 'boolean' },
           force: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         if ((a.scope ?? 'project') === 'global') {
           return attachOptimizationHints(
@@ -639,53 +674,53 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
         if (res.ok && !a.check) recordWorkspace(repoRoot, { env });
         return attachOptimizationHints(res, { repoRoot, env });
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_audit',
       description:
         'Run deterministic cross-harness validation (budgets, frontmatter, globs, brace limits, drift, hub freshness, CLAUDE.local.md traps, stray .codex/rules/*.md, symlinks) for project or global scope.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
           scope: scopeProp,
           repo_path: repoPathProp,
         },
-      },
+      }),
       handler: (a) => {
         if ((a.scope ?? 'project') === 'global') return auditGlobalRepo(env);
         return auditRepo(resolveTargetRepo(a, defaultCwd), { env });
       },
-    },
-    {
+    }),
+    command({
       name: 'rules_simulate',
       description: 'Estimate applicability for a harness, paths, task description, and explicitly requested rule IDs. Topic matches are candidates.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object', additionalProperties: false, required: ['harness'],
         properties: {
           repo_path: repoPathProp, scope: scopeProp, harness: { type: 'string', enum: VALID_HARNESSES },
           files: { type: 'array', items: { type: 'string' } }, task: { type: 'string' },
           requested: { type: 'array', items: { type: 'string' } },
         },
-      },
+      }),
       handler: (a) => simulateRules(a.scope === 'global' ? null : resolveTargetRepo(a, defaultCwd), {
         harness: a.harness, files: a.files ?? [], task: a.task ?? '', requested: a.requested ?? [],
       }, env),
-    },
-    {
+    }),
+    command({
       name: 'rules_impact',
       description: 'List local consumers of a hub rule across registered workspaces and global scope, with overrides and projected destinations.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object', additionalProperties: false, required: ['hub'],
         properties: { repo_path: repoPathProp, hub: { type: 'string' }, rule: { type: 'string' } },
-      },
-      handler: (a) => inspectImpact(resolveTargetRepo(a, defaultCwd), { hub: a.hub, rule: a.rule }, env),
-    },
-    {
+      }),
+      handler: (a) => inspectImpact(resolveTargetRepo(a, defaultCwd), defined({ hub: a.hub, rule: a.rule }), env),
+    }),
+    command({
       name: 'rules_explain',
       description:
         'Inspect effective rules, resolved multi-hub inheritance DAG and layer order, override provenance chain, policy lock violations, and per-origin budget breakdown for project or global scope.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -696,7 +731,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Optional substring filter matching rule relPath, id, slug, or originating hub name.',
           },
         },
-      },
+      }),
       handler: (a) =>
         explainRules({
           repoRoot: (a.scope ?? 'project') === 'global' ? null : resolveTargetRepo(a, defaultCwd),
@@ -704,12 +739,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           ruleFilter: a.rule ?? null,
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'rules_migrate_config',
       description:
         'Migrate legacy rulebook v1/v2 config (.rules/config.json or ~/.config/rulebook/config.json), .rules/local.json, and hub-lock.json to config v3 ("hubs: [...]") and lockfile v2. Defaults to dry_run: true.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -717,7 +752,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           repo_path: repoPathProp,
           dry_run: { type: 'boolean', description: 'Preview migration changes without writing files (default true).' },
         },
-      },
+      }),
       handler: (a) =>
         migrateConfig({
           repoRoot: (a.scope ?? 'project') === 'global' ? null : resolveTargetRepo(a, defaultCwd),
@@ -725,12 +760,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           dryRun: a.dry_run ?? true,
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'rules_migrate',
       description:
         'Discover existing AGENTS.md, CLAUDE.md, GEMINI.md, .claude/rules/, .agents/rules/, and .cursor/rules/ files and preview (dry_run: true) or import them into canonical .rules/ (preserving .codex/rules/*.rules untouched).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -739,21 +774,21 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           harnesses: { type: 'array', items: { type: 'string', enum: VALID_HARNESSES } },
           remove_legacy: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) =>
-        migrateRepo(resolveTargetRepo(a, defaultCwd), {
+        migrateRepo(resolveTargetRepo(a, defaultCwd), defined({
           dryRun: a.dry_run ?? true,
           harnesses: a.harnesses,
           removeLegacy: Boolean(a.remove_legacy),
-        }),
-    },
+        })),
+    }),
 
     // --- Centralized Hub Repository Tools (Optional Advanced Management) ---
-    {
+    command({
       name: 'hub_init',
       description:
         'Initialize a centralized team or single-user personal rulebook hub repository (scaffolds rulebook-hub.json v2, rules/, policies/, packs/, README.md, auto-commits locally, and registers in ~/.config/rulebook/config.json). Pass from_global: true to export and link your personal ~/.config/rulebook/{rules,policies} locally or directly to a cloneless remote (github:owner/repo, gist:<id>, ssh://..., gdrive:<id>, s3://..., r2://...).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -791,13 +826,13 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           register: { type: 'boolean', description: 'Register hub in ~/.config/rulebook/config.json (default true).' },
           set_default: { type: 'boolean', description: 'Set as defaultHub in global config (default true if first hub).' },
         },
-      },
+      }),
       handler: (a) => {
         if (a.from_global) {
           if (!a.hub_path && !a.remote) {
             throw new Error('hub_init(from_global: true) requires either "hub_path" or a streamable "remote" URI');
           }
-          return exportGlobalToHub(a.hub_path ?? null, {
+          return exportGlobalToHub(a.hub_path ?? null, defined({
             name: a.name,
             description: a.description,
             remote: a.remote,
@@ -810,10 +845,10 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             commit: a.commit ?? true,
             dryRun: Boolean(a.dry_run),
             env,
-          });
+          }));
         }
         if (!a.hub_path) throw new Error('Missing required argument "hub_path"');
-        return initHub(a.hub_path, {
+        return initHub(a.hub_path, defined({
           name: a.name,
           description: a.description,
           remote: a.remote,
@@ -825,14 +860,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           register: a.register ?? true,
           setDefault: Boolean(a.set_default),
           env,
-        });
+        }));
       },
-    },
-    {
+    }),
+    command({
       name: 'hub_extend',
       description:
         'Configure hub-to-hub inheritance (`extends`) and/or `requiredPacks` in a hub repository\'s rulebook-hub.json, refresh hub README.md, and auto-commit locally by default.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -859,16 +894,16 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           commit: { type: 'boolean', description: 'Auto-commit changed hub files locally (default true).' },
           commit_message: { type: 'string' },
         },
-      },
+      }),
       handler: (a) => {
-        const resolved = resolveHub({
+        const resolved = resolveHub(defined({
           repoRoot: resolveTargetRepo(a, defaultCwd),
           hubName: a.hub_name,
           hubPath: a.hub_path,
           env,
-        });
+        }));
         if (!resolved.ok) return resolved;
-        return configureHubInheritance(resolved.dir, {
+        return configureHubInheritance(resolved.dir, defined({
           action: a.action ?? 'add',
           parentName: a.parent_name ?? null,
           remote: a.parent_remote ?? null,
@@ -881,14 +916,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           commit: a.commit ?? true,
           commitMessage: a.commit_message ?? null,
           env,
-        });
+        }));
       },
-    },
-    {
+    }),
+    command({
       name: 'hub_register',
       description:
         'List, register, unregister, or inspect supported cloneless streaming transports ("transports") for centralized rulebook hubs in ~/.config/rulebook/config.json (supports GitHub, Gist, GitLab, SSH, Google Drive, S3, Cloudflare R2, HTTPS, and local paths).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -900,7 +935,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           default_branch: { type: 'string' },
           set_default: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         const action = a.action ?? 'list';
         if (action === 'transports') return { ok: true, transports: listSupportedTransports() };
@@ -909,7 +944,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           if (!a.name) throw new Error('Argument "name" is required for unregister');
           return unregisterHub(a.name, { env });
         }
-        return registerHub({
+        return registerHub(defined({
           name: a.name,
           hubPath: a.hub_path,
           remote: a.remote,
@@ -917,14 +952,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           defaultBranch: a.default_branch ?? 'main',
           setDefault: Boolean(a.set_default),
           env,
-        });
+        }));
       },
-    },
-    {
+    }),
+    command({
       name: 'hub_browse',
       description:
         'Browse a centralized rulebook hub (streaming directly in memory without cloning for GitHub, Gist, GitLab, SSH, Google Drive, S3/R2, or HTTPS remotes): list packs and rules ("catalog"), search rules by keyword ("search"), or read one hub rule in full ("read").',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -939,9 +974,9 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           rule_path: { type: 'string', description: 'Rule path inside hub (e.g. "stacks/node-esm.md") when action is "read".' },
           fetch: { type: 'boolean', description: 'Refresh remote ETag/commit when resolving a streamed or cached remote hub.' },
         },
-      },
+      }),
       handler: (a) => {
-        const resolved = resolveHub({
+        const resolved = resolveHub(defined({
           repoRoot: resolveTargetRepo(a, defaultCwd),
           hubName: a.hub_name,
           hubPath: a.hub_path,
@@ -950,7 +985,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           ref: a.ref ?? null,
           fetch: Boolean(a.fetch),
           env,
-        });
+        }));
         if (!resolved.ok) return resolved;
         const action = a.action ?? 'catalog';
         if (action === 'read') {
@@ -963,12 +998,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
         }
         return listHubCatalog(resolved.dir, { includeInherited: true, fetch: Boolean(a.fetch), env });
       },
-    },
-    {
+    }),
+    command({
       name: 'hub_store',
       description:
         'Store a canonical rule OR an executable security policy (via policy_id / from_policy_id) into a centralized team or personal rulebook hub, with optional locked: true policy lock, cross-hub overrides, pack assignment, README refresh, and local auto-commit.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1033,21 +1068,21 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           commit_message: { type: 'string' },
           dry_run: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         const repoRoot = resolveTargetRepo(a, defaultCwd);
-        const resolved = resolveHub({
+        const resolved = resolveHub(defined({
           repoRoot,
           hubName: a.hub_name,
           hubPath: a.hub_path,
           hubRemote: a.hub_remote,
           transport: a.transport ?? null,
           env,
-        });
+        }));
         if (!resolved.ok) return resolved;
         if (a.policy_id || a.from_policy_id) {
-          return storeHubPolicy(resolved.dir, {
-            id: a.policy_id ?? null,
+          return storeHubPolicy(resolved.dir, defined({
+            id: a.policy_id,
             description: a.description ?? '',
             locked: a.locked,
             harnesses: a.harnesses ?? null,
@@ -1063,9 +1098,9 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             commitMessage: a.commit_message ?? null,
             dryRun: Boolean(a.dry_run),
             env,
-          });
+          }));
         }
-        return storeHubRule(resolved.dir, {
+        return storeHubRule(resolved.dir, defined({
           name: a.name,
           mode: a.mode,
           description: a.description,
@@ -1086,14 +1121,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           commitMessage: a.commit_message ?? null,
           dryRun: Boolean(a.dry_run),
           env,
-        });
+        }));
       },
-    },
-    {
+    }),
+    command({
       name: 'hub_subscribe',
       description:
         'Manage 1-to-many centralized hub subscriptions for project (.rules/config.json v3) or global (~/.config/rulebook/config.json v3) scope. Upserts by hub name by default ("subscribe"), or supports "unsubscribe" and "reorder", then immediately pulls & syncs.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1125,7 +1160,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           force: { type: 'boolean' },
           fetch: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) => {
         const scope = a.scope ?? 'project';
         const repoRoot = scope === 'global' ? null : resolveTargetRepo(a, defaultCwd);
@@ -1155,7 +1190,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           });
         }
         return attachOptimizationHints(
-          subscribeToHub({
+          subscribeToHub(defined({
             repoRoot,
             scope,
             hubName: a.hub_name,
@@ -1174,17 +1209,17 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             force: Boolean(a.force),
             fetch: Boolean(a.fetch),
             env,
-          }),
+          })),
           { repoRoot, scope, includeQuestions: true, domains: ['hubs', 'rules'], env },
         );
       },
-    },
-    {
+    }),
+    command({
       name: 'hub_sync',
       _meta: { ui: { visibility: ['model', 'app'] } },
       description:
         'Pull subscribed rules & executable policies from configured centralized hubs into project (.rules/hub/) or global (~/.config/rulebook/rules/hub/) scope with SHA-256 lock verification and compile projections (or push local hub commits to GitHub remote when push: true).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1198,15 +1233,15 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           force: { type: 'boolean', description: 'Overwrite locally modified pulled hub files (default false).' },
           fetch: { type: 'boolean', description: 'Run git fetch first when using a remote cached hub (default false).' },
         },
-      },
+      }),
       handler: (a) => {
         if (a.push) {
-          const resolved = resolveHub({
+          const resolved = resolveHub(defined({
             repoRoot: resolveTargetRepo(a, defaultCwd),
             hubName: a.hub_name,
             hubPath: a.hub_path,
             env,
-          });
+          }));
           if (!resolved.ok) return resolved;
           return pushHub(resolved.dir, { dryRun: Boolean(a.dry_run), env });
         }
@@ -1219,14 +1254,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           env,
         });
       },
-    },
+    }),
 
     // --- Idempotent Bootstrap, Multi-Harness Adoption, Auto-Absorb & Executable Policies ---
-    {
+    command({
       name: 'rules_bootstrap',
       description:
         'Idempotently initialize and synchronize global (~/.config/rulebook/) and/or project (.rules/) scopes using any Harness SPI harness-discovery@1 provider (or built-in fallback), backing up & consolidating unmanaged native harness files and policies and registering contract-scoped subscriptions and policy-guard@1.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1246,7 +1281,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           },
           dry_run: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) =>
         bootstrapRulebook({
           scope: a.scope ?? 'both',
@@ -1259,12 +1294,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           dryRun: Boolean(a.dry_run),
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'rules_adopt',
       description:
         'Idempotently discover, backup, deduplicate, and consolidate all legitimate unmanaged harness instructions, modular rules, and .codex/rules/*.rules policies across global or project scope into canonical Rulebook storage.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1274,7 +1309,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           embed_sync: { type: 'boolean' },
           dry_run: { type: 'boolean', description: 'Preview adoption plan without mutating files (default true).' },
         },
-      },
+      }),
       handler: (a) =>
         adoptScope({
           scope: a.scope ?? 'project',
@@ -1284,12 +1319,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           dryRun: a.dry_run ?? true,
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'rules_absorb',
       description:
         'Idempotently absorb direct edits or newly created native harness instruction/rule/policy files back into canonical Rulebook storage, re-project across all active harnesses, and return a user notification summary (refusing tampered locked: true hub rules).',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1298,7 +1333,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           target_files: { type: 'array', items: { type: 'string' }, description: 'Optional explicit native file paths to absorb.' },
           dry_run: { type: 'boolean' },
         },
-      },
+      }),
       handler: (a) =>
         absorbHarnessChanges({
           scope: a.scope ?? 'project',
@@ -1307,12 +1342,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           dryRun: Boolean(a.dry_run),
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'rules_restore',
       description:
         'List timestamped pre-adoption/pre-absorption backup snapshots or restore a specific snapshot back to its original native harness paths.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1320,7 +1355,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           repo_path: repoPathProp,
           backup_id: { type: 'string', description: 'Backup snapshot ID to restore (omit to list available backups).' },
         },
-      },
+      }),
       handler: (a) => {
         const scope = a.scope ?? 'project';
         const repoRoot = scope === 'global' ? null : resolveTargetRepo(a, defaultCwd);
@@ -1329,12 +1364,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
         }
         return restoreBackupSnapshot(a.backup_id, { scope, repoRoot, env });
       },
-    },
-    {
+    }),
+    command({
       name: 'policy_manage',
       description:
         'Manage canonical executable security policies (.rules/policies/*.json & ~/.config/rulebook/policies/*.json): list, upsert, remove, import Starlark .rules, or evaluate a shell command/URL against effective policies.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1351,7 +1386,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           starlark: { type: 'string', description: 'Raw Codex Starlark .rules content when action is "import".' },
           sync: { type: 'boolean', description: 'Immediately compile projections after upsert/remove/import (default true).' },
         },
-      },
+      }),
       handler: (a) => {
         const scope = a.scope ?? 'project';
         const repoRoot = scope === 'global' ? null : resolveTargetRepo(a, defaultCwd);
@@ -1369,7 +1404,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           if (!a.id) throw new Error('Argument "id" is required when action is "remove"');
           const res = removePolicy(a.id, { scope, repoRoot, env });
           if (res.ok && (a.sync ?? true)) {
-            res.sync = scope === 'global' ? syncGlobal({ env }) : applySync(repoRoot);
+            return {...res,sync:repoRoot===null ? syncGlobal({env}) : applySync(repoRoot)};
           }
           return res;
         }
@@ -1379,7 +1414,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           if (!parsed.ok || parsed.rules.length === 0) {
             return { ok: false, errors: parsed.errors.length > 0 ? parsed.errors : ['No valid Starlark rules found'] };
           }
-          const res = upsertPolicy({
+          const res = upsertPolicy(defined({
             scope,
             repoRoot,
             id: a.id,
@@ -1388,13 +1423,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             harnesses: a.harnesses,
             rules: parsed.rules,
             env,
-          });
+          }));
           if (res.ok && (a.sync ?? true)) {
-            res.sync = scope === 'global' ? syncGlobal({ env }) : applySync(repoRoot);
+            return {...res,sync:repoRoot===null ? syncGlobal({env}) : applySync(repoRoot)};
           }
           return res;
         }
-        const res = upsertPolicy({
+        if (!a.id) throw new ArgumentError('Argument "id" is required for upsert');
+        const res = upsertPolicy(defined({
           scope,
           repoRoot,
           id: a.id,
@@ -1403,9 +1439,10 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           harnesses: a.harnesses,
           rules: a.rules || [],
           env,
-        });
+        }));
         if (res.ok && (a.sync ?? true)) {
-          res.sync = scope === 'global' ? syncGlobal({ env }) : applySync(repoRoot);
+          return attachOptimizationHints({...res,sync:repoRoot===null ? syncGlobal({env}) : applySync(repoRoot)},
+            {repoRoot,scope,includeQuestions:true,domains:['policies'],env});
         }
         return attachOptimizationHints(res, {
           repoRoot,
@@ -1415,14 +1452,14 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           env,
         });
       },
-    },
+    }),
 
     // --- Optimization, Storage Hygiene, Hub Topology & Harness Wizard Tools ---
-    {
+    command({
       name: 'optimize',
       description:
         'Run the unified Rulebook Optimization Wizard analyzer across rules, storage, centralized hubs, and executable policies. Automatically consults the non-project machine registry (~/.config/rulebook/registry.json) and defaults to the current directory, or accepts 1-to-many "repos" (paths or registered names) and/or recursive "directories", returning a 0-100 health scorecard, token/byte savings, Tier 1 Quick Wins, Tier 2 structural choices, and Tier 3 semantic review packets.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1450,7 +1487,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           keep_backups: { type: 'integer', description: 'Backup snapshots to retain per scope (default 5).' },
           max_backup_age_days: { type: 'integer', description: 'Maximum backup snapshot age in days (default 30).' },
         },
-      },
+      }),
       handler: (a) =>
         optimizeAll({
           domains: ALL_OPTIMIZATION_DOMAINS,
@@ -1464,12 +1501,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           maxBackupAgeDays: a.max_backup_age_days ?? 30,
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'optimize_rules',
       description:
         'Analyze canonical rules across global, hub, and project scopes for cross-scope double-loading, intra-scope exact & near-duplicates, section overlap, no-op local overrides, dead or over-broad globs, oversized always-on rules, weak on-demand descriptions, and BOM/CRLF formatting drift.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1490,7 +1527,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Optional 1-to-many directories to search recursively for Rulebook projects.',
           },
         },
-      },
+      }),
       handler: (a) =>
         optimizeAll({
           domains: ['rules'],
@@ -1501,12 +1538,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           directories: a.directories ?? [],
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'optimize_rule_storage',
       description:
         'Analyze ~/.config/rulebook/ and project .rules/ storage hygiene: backup snapshot retention pruning, orphaned remote git caches, untracked rules/hub/ files, stale .manifest.json entries, outdated embedded .rules/sync.mjs scripts, .rules/.gitignore completeness, legacy v1/v2 config schemas, unmanaged native files, and config.harnesses alignment with live harness-discovery@1.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1529,7 +1566,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           keep_backups: { type: 'integer', description: 'Snapshots to keep per scope (default 5, minimum 2).' },
           max_backup_age_days: { type: 'integer', description: 'Prune snapshots older than N days (default 30).' },
         },
-      },
+      }),
       handler: (a) =>
         optimizeAll({
           domains: ['storage'],
@@ -1542,12 +1579,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           maxBackupAgeDays: a.max_backup_age_days ?? 30,
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'optimize_hubs',
       description:
         'Analyze centralized Rulebook hubs tracked on the machine and project/global hub subscriptions: detects pack names mistakenly placed in include[], broken pack/rule references, redundant includes, cross-hub rule duplication missing extends inheritance, unreferenced orphan hub rules, pack hygiene, upstream updates, and multi-repo local rules ready to promote to a hub.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1573,7 +1610,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Optional explicit list of registered hub names to inspect.',
           },
         },
-      },
+      }),
       handler: (a) =>
         optimizeAll({
           domains: ['hubs'],
@@ -1585,12 +1622,12 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           hubNames: a.hub_names ?? [],
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'optimize_policies',
       description:
         'Analyze canonical executable security policies (.rules/policies/*.json & ~/.config/rulebook/policies/*.json) for duplicate entries, contradictory decisions, shadowed/unreachable command prefix rules, and imperative CLI prohibitions in Markdown rules that can graduate to deterministic policy-guard@1 enforcement.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1611,7 +1648,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Optional 1-to-many directories to search recursively.',
           },
         },
-      },
+      }),
       handler: (a) =>
         optimizeAll({
           domains: ['policies'],
@@ -1622,13 +1659,13 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           directories: a.directories ?? [],
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'optimize_apply',
       _meta: { ui: { visibility: ['model', 'app'] } },
       description:
         'Safely apply selected deterministic optimization actions (by action_ids[] or safe_only: true for all low-risk Quick Wins). Automatically takes timestamped backup snapshots via createBackupSnapshot before mutating files, re-syncs projections, runs post-apply rules_audit verification, and returns before/after scorecard deltas.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1670,7 +1707,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           max_backup_age_days: { type: 'integer' },
           dry_run: { type: 'boolean', description: 'Preview selected actions without writing files (default false).' },
         },
-      },
+      }),
       handler: (a) =>
         applyOptimizations({
           actionIds: a.action_ids ?? [],
@@ -1687,8 +1724,8 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           dryRun: Boolean(a.dry_run),
           env,
         }),
-    },
-    {
+    }),
+    command({
       name: 'rulebook_open_dashboard',
       title: 'Rulebook',
       _meta: {
@@ -1705,7 +1742,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
       },
       description:
         'Open the interactive Rulebook Network Dashboard (SEP-1865 MCP App side-pane / global studio + optional browser launch) visualizing your entire network of hubs, packs, canonical rules, executable policies, workspaces, and harness projections. All arguments are optional so sidebar and side-pane launches work with {}.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1727,7 +1764,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Also start/open a standalone local browser tab (useful for Claude Code, Codex, or full-screen inspection).',
           },
         },
-      },
+      }),
       handler: async (a) => {
         const snap = buildRulebookDashboardSnapshot({
           defaultCwd,
@@ -1756,8 +1793,8 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           },
         };
       },
-    },
-    {
+    }),
+    command({
       name: 'rulebook_dashboard_watch',
       title: 'Watch Rulebook Dashboard Changes',
       _meta: {
@@ -1767,7 +1804,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
       },
       description:
         'App-only SEP-1865 live file-watch endpoint for the Rulebook Network Dashboard. Blocks on OS fs.watch (zero disk polling) until any Rulebook config, hub, pack, rule, policy, or projection file changes (or timeout_ms elapses), then returns the updated snapshot and revision.',
-      inputSchema: {
+      inputSchema: /** @type {const} */ ({
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -1794,7 +1831,7 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
             description: 'Maximum milliseconds to wait for an OS file-change event before returning changed:false (default 25000).',
           },
         },
-      },
+      }),
       handler: async (a) => {
         const watched = await watchRulebookDashboardChanges({
           defaultCwd,
@@ -1813,21 +1850,35 @@ function buildToolDefinitions(defaultCwd = process.cwd(), env = process.env) {
           structuredContent: watched,
         };
       },
-    },
+    }),
   ];
 }
 
+/** @param {unknown} value @returns {value is M.Id} */
+const isId=value=>value===null || typeof value==='string' || typeof value==='number';
+// Each command checks arguments against its own schema before invoking the handler.
+/** @param {unknown} value @returns {value is unknown} */
+function deferArguments(value){return value!==undefined;}
+/** @type {import('./config-contracts.mjs').Decoder<M.Params>} */
+const validParams=configShape({protocolVersion:configText,uri:configText,name:configText,arguments:deferArguments});
+/** @type {import('./config-contracts.mjs').Decoder<M.Request>} */
+const validRequest=configShape({jsonrpc:configText,method:configText,id:isId,params:validParams});
+
+/** @param {unknown} request @param {M.Options} [options] @returns {Promise<M.Response|null>} */
 export async function handleRpc(request, { defaultCwd = process.cwd(), env = process.env } = {}) {
-  const { method, id, params = {} } = request ?? {};
+  if(!validRequest(request)) return {jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid JSON-RPC request'}};
+  const { method, id, params = {} } = request;
   if (id === undefined) return null;
 
+  /** @param {M.Result} result @returns {M.Response} */
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
+  /** @param {number} code @param {string} message @returns {M.Response} */
   const err = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
   if (request.jsonrpc !== '2.0') return err(-32600, 'Invalid JSON-RPC request');
 
   if (method === 'initialize') {
-    const version = PROTOCOL_VERSIONS.includes(params.protocolVersion)
+    const version = params.protocolVersion && PROTOCOL_VERSIONS.some(v=>v===params.protocolVersion)
       ? params.protocolVersion
       : PROTOCOL_VERSIONS[0];
     return ok({
@@ -1879,7 +1930,7 @@ export async function handleRpc(request, { defaultCwd = process.cwd(), env = pro
         ],
       });
     }
-    const doc = readDoc({ uri: params.uri });
+    const doc = readDoc(defined({ uri: params.uri }));
     if (!doc) return err(-32002, `Unknown rulebook resource: ${params.uri}`);
     const header = [
       `# ${doc.title}`,
@@ -1914,16 +1965,11 @@ export async function handleRpc(request, { defaultCwd = process.cwd(), env = pro
   const descriptor = tools.find((t) => t.name === params.name);
   if (!descriptor) return err(-32602, `Unknown tool: ${params.name}`);
 
-  const toolArgs = params.arguments ?? {};
   try {
-    validateArgs(descriptor.inputSchema, toolArgs);
-  } catch (e) {
-    return err(-32602, e.message);
-  }
-
-  try {
-    const value = await descriptor.handler(toolArgs);
-    if (value && typeof value === 'object' && value.__mcpStructured === true) {
+    const value = await descriptor.invoke(params.arguments ?? {});
+    if ('__mcpStructured' in value && value.__mcpStructured === true &&
+        'text' in value && typeof value.text==='string' &&
+        'structuredContent' in value && value.structuredContent && typeof value.structuredContent==='object') {
       return ok({
         content: [{ type: 'text', text: value.text }],
         structuredContent: value.structuredContent,
@@ -1935,19 +1981,21 @@ export async function handleRpc(request, { defaultCwd = process.cwd(), env = pro
       isError: false,
     });
   } catch (e) {
+    if(e instanceof ArgumentError) return err(-32602,e.message);
     return ok({
-      content: [{ type: 'text', text: JSON.stringify({ ok: false, error: e.message }, null, 2) }],
+      content: [{ type: 'text', text: JSON.stringify({ ok: false, error: e instanceof Error?e.message:String(e) }, null, 2) }],
       isError: true,
     });
   }
 }
 
+/** @param {NodeJS.ReadableStream} [stream] @param {NodeJS.WritableStream} [output] @param {M.Options} [options] @returns {Promise<void>} */
 export async function serveMcp(
   stream = process.stdin,
   output = process.stdout,
   { defaultCwd = process.cwd(), env = process.env } = {},
 ) {
-  if (env.RULEBOOK_NO_AUTO_BOOTSTRAP !== '1') {
+  if (env['RULEBOOK_NO_AUTO_BOOTSTRAP'] !== '1') {
     try {
       const repoCandidate = resolveRepoRoot(defaultCwd);
       bootstrapRulebook({
@@ -1960,6 +2008,7 @@ export async function serveMcp(
       // Never block MCP startup on background bootstrap errors
     }
   }
+  /** @param {M.Response} msg */
   const write = (msg) => output.write(`${JSON.stringify(msg)}\n`);
   let buffer = Buffer.alloc(0);
 
@@ -1973,6 +2022,7 @@ export async function serveMcp(
       const line = buffer.subarray(0, nl).toString('utf8').trim();
       buffer = buffer.subarray(nl + 1);
       if (!line) continue;
+      /** @type {unknown} */
       let msg;
       try {
         msg = JSON.parse(line);

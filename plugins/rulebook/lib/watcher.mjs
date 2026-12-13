@@ -4,11 +4,12 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
+import {watchDirectory} from './directory-watch.mjs';
+import {homeWorkspaces} from './workspace-scan.mjs';
 import path from 'node:path';
 
-import { resolveGlobalHome, resolveHarnessHomes, resolveRepoRoot } from './config.mjs';
-import { listHubs } from './hub.mjs';
+import { loadGlobalConfig, resolveGlobalHome, resolveHarnessHomes, resolveRepoRoot } from './config.mjs';
+/** @import {WatchBus, WatchOptions, WatchRoots, SnapshotContent, Listener} from './watch-contracts.mjs' */
 import { loadMachineRegistry } from './registry.mjs';
 
 const DEFAULT_DEBOUNCE_MS = 160;
@@ -41,7 +42,7 @@ const TOP_LEVEL_REPO_FILES = new Set([
  * Compute a deterministic 12-hex content revision over a dashboard snapshot
  * (excluding volatile `generatedAt` timestamps so no-op touches never trigger spurious redraws).
  *
- * @param {Record<string, unknown>} snapshot
+ * @param {SnapshotContent} snapshot
  * @returns {string}
  */
 export function computeSnapshotRevision(snapshot) {
@@ -101,7 +102,7 @@ function isIgnoredNoisePath(relOrBase) {
  * Discover all bounded filesystem directories whose changes can affect the Rulebook UI.
  * Avoids broad recursive watches on home caches or repo source trees (`src/`, `node_modules/`).
  *
- * @param {{ defaultCwd?: string, scanDirs?: string[], env?: NodeJS.ProcessEnv }} [options]
+ * @param {WatchRoots} [options]
  * @returns {WatchSpec[]}
  */
 export function collectUiWatchSpecs({ defaultCwd = process.cwd(), scanDirs = [], env = process.env } = {}) {
@@ -169,21 +170,22 @@ export function collectUiWatchSpecs({ defaultCwd = process.cwd(), scanDirs = [],
 
   // 3. Registered Local Hub Repositories
   try {
-    const listed = listHubs(env);
-    for (const h of listed.hubs || []) {
-      if (!h?.path || !fs.existsSync(h.path)) continue;
-      addDir(h.path, false, `hub:${h.name}`, (f) => {
+    // Watch discovery needs only local paths. Avoid opening manifests or running Git for every event.
+    const { hubs } = loadGlobalConfig(env).config;
+    for (const [name, h] of Object.entries(hubs).sort(([a],[b])=>a.localeCompare(b))) {
+      if (!h.path || !fs.existsSync(h.path)) continue;
+      addDir(h.path, false, `hub:${name}`, (f) => {
         const b = path.basename(f);
         return b === 'rulebook-hub.json' || b === 'README.md' || b === 'packs' || b === 'rules' || b === 'policies';
       });
-      addDir(path.join(h.path, 'packs'), true, `hub:${h.name}/packs`);
-      addDir(path.join(h.path, 'rules'), true, `hub:${h.name}/rules`);
-      addDir(path.join(h.path, 'policies'), true, `hub:${h.name}/policies`);
-      addDir(path.join(h.path, '.git'), false, `hub:${h.name}/.git`, (f) => {
+      addDir(path.join(h.path, 'packs'), true, `hub:${name}/packs`);
+      addDir(path.join(h.path, 'rules'), true, `hub:${name}/rules`);
+      addDir(path.join(h.path, 'policies'), true, `hub:${name}/policies`);
+      addDir(path.join(h.path, '.git'), false, `hub:${name}/.git`, (f) => {
         const b = path.basename(f);
         return b === 'HEAD' || b === 'packed-refs';
       });
-      addDir(path.join(h.path, '.git', 'refs', 'heads'), true, `hub:${h.name}/refs`);
+      addDir(path.join(h.path, '.git', 'refs', 'heads'), true, `hub:${name}/refs`);
     }
   } catch {
     // ignore hub listing errors
@@ -196,7 +198,7 @@ export function collectUiWatchSpecs({ defaultCwd = process.cwd(), scanDirs = [],
   if (activeRepo) workspaces.add(path.resolve(activeRepo));
   try {
     const reg = loadMachineRegistry(env, { pruneMissing: false });
-    for (const ws of Object.values(reg.workspaces || {})) {
+    for (const ws of Object.values(reg.workspaces)) {
       if (ws?.repoRoot) workspaces.add(path.resolve(ws.repoRoot));
     }
   } catch {
@@ -205,30 +207,7 @@ export function collectUiWatchSpecs({ defaultCwd = process.cwd(), scanDirs = [],
   for (const d of scanDirs || []) {
     if (d) workspaces.add(path.resolve(d));
   }
-  if (!env.RULEBOOK_HOME) {
-    const home = path.resolve(env.HOME || env.USERPROFILE || os.homedir());
-    const ghRoot = path.join(home, 'GitHub');
-    if (fs.existsSync(ghRoot)) {
-      try {
-        for (const l1 of fs.readdirSync(ghRoot, { withFileTypes: true })) {
-          if (!l1.isDirectory() || l1.name.startsWith('.')) continue;
-          const p1 = path.join(ghRoot, l1.name);
-          if (fs.existsSync(path.join(p1, '.rules', 'config.json'))) workspaces.add(p1);
-          try {
-            for (const l2 of fs.readdirSync(p1, { withFileTypes: true })) {
-              if (!l2.isDirectory() || l2.name.startsWith('.')) continue;
-              const p2 = path.join(p1, l2.name);
-              if (fs.existsSync(path.join(p2, '.rules', 'config.json'))) workspaces.add(p2);
-            }
-          } catch {
-            // ignore
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-  }
+  for(const dir of homeWorkspaces(env)) workspaces.add(dir);
 
   for (const repoPath of workspaces) {
     if (!fs.existsSync(repoPath)) continue;
@@ -255,60 +234,7 @@ export function collectUiWatchSpecs({ defaultCwd = process.cwd(), scanDirs = [],
  * @returns {() => void}
  */
 function openSpecWatcher(spec, onHit) {
-  /** @type {fs.FSWatcher[]} */
-  const handles = [];
-
-  const bindDir = (dir, recursive, prefix = '') => {
-    try {
-      const w = fs.watch(dir, { persistent: false, recursive }, (_eventType, filename) => {
-        const raw = typeof filename === 'string' ? filename : filename ? String(filename) : '';
-        const rel = prefix ? (raw ? `${prefix}/${raw}` : prefix) : raw;
-        if (isIgnoredNoisePath(rel)) return;
-        if (spec.filter && rel && !spec.filter(rel)) return;
-        onHit(rel || path.basename(dir));
-      });
-      w.on('error', () => {});
-      if (typeof w.unref === 'function') w.unref();
-      handles.push(w);
-      return true;
-    } catch (err) {
-      if (recursive && /** @type {NodeJS.ErrnoException} */ (err)?.code === 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM') {
-        return false;
-      }
-      return true;
-    }
-  };
-
-  if (!bindDir(spec.dir, spec.recursive)) {
-    // Non-recursive fallback walk (bounded depth <= 4) for Linux kernels without recursive fs.watch
-    const walk = (dir, relPrefix, depth) => {
-      if (depth > 4) return;
-      bindDir(dir, false, relPrefix);
-      let entries = [];
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const ent of entries) {
-        if (!ent.isDirectory() || isIgnoredNoisePath(ent.name)) continue;
-        const childRel = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
-        walk(path.join(dir, ent.name), childRel, depth + 1);
-      }
-    };
-    walk(spec.dir, '', 0);
-  }
-
-  return () => {
-    for (const h of handles) {
-      try {
-        h.close();
-      } catch {
-        // ignore
-      }
-    }
-    handles.length = 0;
-  };
+  return watchDirectory(spec.dir,spec.recursive,isIgnoredNoisePath,onHit,spec.filter);
 }
 
 /**
@@ -316,13 +242,9 @@ function openSpecWatcher(spec, onHit) {
  * Coalesces multi-file bursts, re-binds watched directories when hubs/workspaces change,
  * and deduplicates emissions by canonical snapshot content revision.
  *
- * @param {{
- *   buildSnapshot: () => Record<string, unknown>,
- *   defaultCwd?: string,
- *   scanDirs?: string[],
- *   debounceMs?: number,
- *   env?: NodeJS.ProcessEnv,
- * }} options
+ * @template {SnapshotContent} T
+ * @param {WatchOptions<T>} options
+ * @returns {WatchBus<T>}
  */
 export function createRulebookWatchBus({
   buildSnapshot,
@@ -333,9 +255,11 @@ export function createRulebookWatchBus({
 }) {
   /** @type {Map<string, () => void>} */
   const activeWatchers = new Map();
-  /** @type {Set<(payload: { revision: string, changedFile: string, changedScope: string, snapshot: Record<string, unknown> }) => void>} */
+  /** @type {Set<Listener<T>>} */
   const subscribers = new Set();
 
+  /** @type {Set<()=>void>} */
+  const waits = new Set();
   let closed = false;
   let lastRevision = '';
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -434,12 +358,10 @@ export function createRulebookWatchBus({
     /**
      * Subscribe to live snapshot mutations. Starts OS watchers lazily on first subscriber.
      *
-     * @param {(payload: { revision: string, changedFile: string, changedScope: string, snapshot: Record<string, unknown> }) => void} listener
-     * @returns {() => void}
      */
     subscribe(listener) {
       ensureStarted();
-      subscribers.add(listener);
+      if (!closed) subscribers.add(listener);
       return () => {
         subscribers.delete(listener);
       };
@@ -449,15 +371,14 @@ export function createRulebookWatchBus({
      * Wait for the next snapshot whose revision differs from `sinceRevision`, or resolve
      * `{ changed: false, revision }` after `timeoutMs`. Zero disk polling — wakes immediately on OS `fs.watch`.
      *
-     * @param {{ sinceRevision?: string | null, timeoutMs?: number }} [opts]
-     * @returns {Promise<{ ok: true, changed: boolean, revision: string, changedFile: string | null, changedScope: string | null, snapshot: Record<string, unknown> | null }>}
      */
     waitForChange({ sinceRevision = null, timeoutMs = 25000 } = {}) {
       ensureStarted();
       const currentSnap = buildSnapshot();
       const currentRev =
         typeof currentSnap.revision === 'string' ? currentSnap.revision : computeSnapshotRevision(currentSnap);
-      lastRevision = currentRev;
+      // A new waiter must not acknowledge a pending change for existing subscribers.
+      if (!subscribers.size) lastRevision = currentRev;
 
       if (sinceRevision && sinceRevision !== currentRev) {
         return Promise.resolve({
@@ -475,7 +396,9 @@ export function createRulebookWatchBus({
         let settled = false;
         /** @type {() => void} */
         let unsub = () => {};
-        const timer = setTimeout(() => {
+        const finish = () => {
+          clearTimeout(timer);
+          waits.delete(finish);
           if (settled) return;
           settled = true;
           unsub();
@@ -487,7 +410,10 @@ export function createRulebookWatchBus({
             changedScope: null,
             snapshot: null,
           });
-        }, clampedMs);
+        };
+        const timer = setTimeout(finish, clampedMs);
+        if (closed) return finish();
+        waits.add(finish);
         // Keep the process alive until an outstanding MCP request receives its reply.
 
         unsub = this.subscribe((payload) => {
@@ -495,6 +421,7 @@ export function createRulebookWatchBus({
           if (sinceRevision && payload.revision === sinceRevision) return;
           settled = true;
           clearTimeout(timer);
+          waits.delete(finish);
           unsub();
           resolve({
             ok: true,
@@ -528,6 +455,7 @@ export function createRulebookWatchBus({
       }
       for (const closeFn of activeWatchers.values()) closeFn();
       activeWatchers.clear();
+      for (const finish of waits) finish();
       subscribers.clear();
     },
   };

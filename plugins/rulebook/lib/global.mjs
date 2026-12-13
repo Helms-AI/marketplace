@@ -2,18 +2,17 @@
 // anchored at ~/.config/rulebook/ (RULEBOOK_HOME / XDG_CONFIG_HOME/rulebook).
 
 import fs from 'node:fs';
-import { commitFiles } from './transaction.mjs';
-import { LIFECYCLE_FIELDS } from './governance.mjs';
+import { commitDurably, journalLocation, recoverFiles } from './journal.mjs';
+/** @import * as C from './compiler-contracts.mjs' */
+/** @import {RuleChange,GlobalConfig} from './config-contracts.mjs' */
+/** @import {HarnessRegistry} from './adapter-contracts.mjs' */
 import path from 'node:path';
 import {
   parseFrontmatter,
-  serializeFrontmatter,
-  validateRuleFrontmatter,
   VALID_HARNESSES,
 } from './frontmatter.mjs';
-import { analyzeClaudePaths, toAntigravityGlobs } from './globs.mjs';
-import { compileExtraGlobalAdapters } from './adapters.mjs';
-import { detectActiveHarnesses } from './spi-port.mjs';
+import { defaultHarnessRegistry } from './adapters.mjs';
+import { detectActiveHarnesses } from './spi-discovery.mjs';
 import {
   POLICY_GENERATED_PREFIX,
   loadCanonicalPolicies,
@@ -23,12 +22,13 @@ import {
   GENERATED_PREFIX,
   buildAgentsMdInner,
   commitCanonicalChange,
+  prepareRuleDraft,
+  plannedOutput,
   generatedBanner,
   removeEmptyParentDirs,
   renderManagedBlock,
   retireManagedBlock,
   resolveValidRulesWithOverrides,
-  ruleTargetsHarness,
 } from './compiler.mjs';
 import {
   CONFIG_VERSION,
@@ -51,10 +51,12 @@ import {
 
 const VALID_ANTIGRAVITY_TRIGGERS = new Set(['always_on', 'model_decision', 'glob', 'manual']);
 
+/** @param {number} bytes @returns {number} */
 function estimateTokens(bytes) {
   return Math.ceil(bytes / 4);
 }
 
+/** @param {string} absFile @param {string} inner @param {string} rootFileMode @param {string} sourceLabel @returns {string} */
 function renderGlobalRootFile(absFile, inner, rootFileMode, sourceLabel) {
   if (rootFileMode === 'managed-section') {
     const current = fs.existsSync(absFile) ? fs.readFileSync(absFile, 'utf8') : null;
@@ -66,30 +68,32 @@ function renderGlobalRootFile(absFile, inner, rootFileMode, sourceLabel) {
 }
 
 // Pure planning step for global-scope rules under ~/.config/rulebook/rules/.
-export function planGlobalProjections(env = process.env, change = null) {
+/** @param {NodeJS.ProcessEnv} [env] @param {RuleChange|null} [change] @param {HarnessRegistry} [registry] @returns {C.GlobalPlan} */
+export function planGlobalProjections(env = process.env, change = null, registry = defaultHarnessRegistry) {
   const globalHome = resolveGlobalHome(env);
   const rulesRoot = globalRulesDir(env);
   const harnessHomes = resolveHarnessHomes(env);
-  const loaded = loadGlobalConfig(env);
+  const loaded = loadGlobalConfig(env, registry.ids);
   const globalCfg = loaded.config.global;
   const lock = readHubLockAt(globalHubLockPath(env));
   const hubOrder = Array.isArray(lock?.resolvedOrder) && lock.resolvedOrder.length > 0
     ? lock.resolvedOrder
-    : (globalCfg.hubs || []).map((h) => h.name).filter(Boolean);
+    : globalCfg.hubs.map(h => h.name).filter(name => name !== undefined).filter(Boolean);
   const rules = loadCanonicalRulesFromDir(rulesRoot, rulesRoot, change);
-  const resolved = resolveValidRulesWithOverrides(rules, { hubOrder, lock });
+  const resolved = resolveValidRulesWithOverrides(rules, { hubOrder, lock, supported: registry.ids });
 
   const errors = [...loaded.errors, ...resolved.errors];
   const warnings = [...resolved.warnings];
   const validRules = resolved.validRules;
+  /** @type {Map<string,C.Output>} */
   const projections = new Map(); // absolute path -> { content, sourcePath, harness, mode, isRootManaged }
+  /** @type {Map<string,string[]>} */
   const ruleProjections = new Map();
   for (const r of rules) ruleProjections.set(r.relPath, []);
 
   const enabled = globalCfg.harnesses === 'auto'
     ? detectActiveHarnesses({ scope: 'global', env }).harnesses
     : globalCfg.harnesses;
-  const rootMode = globalCfg.rootFileMode || 'managed-section';
 
   const alwaysRules = validRules
     .filter((r) => r.frontmatter.mode === 'always')
@@ -101,161 +105,12 @@ export function planGlobalProjections(env = process.env, change = null) {
       return a.relPath.localeCompare(b.relPath);
     });
 
-  // 1. Claude Code global projections (~/.claude)
-  if (enabled.includes('claude')) {
-    const claudeAlways = alwaysRules.filter((r) => ruleTargetsHarness(r, 'claude', enabled));
-    const claudeAlwaysInner = claudeAlways.map((r) => r.body).filter(Boolean).join('\n\n').trim();
-    const claudeRootFile = path.join(harnessHomes.claude, 'CLAUDE.md');
-    projections.set(claudeRootFile, {
-      content: renderGlobalRootFile(claudeRootFile, claudeAlwaysInner, rootMode, rulesRoot),
-      sourcePath: rulesRoot,
-      harness: 'claude',
-      mode: 'always',
-      isRootManaged: rootMode === 'managed-section',
-    });
-    for (const r of claudeAlways) ruleProjections.get(r.relPath).push(claudeRootFile);
-
-    for (const rule of validRules) {
-      const mode = rule.frontmatter.mode;
-      if (mode === 'always' || !ruleTargetsHarness(rule, 'claude', enabled)) continue;
-
-      if (mode === 'glob') {
-        const dest = path.join(harnessHomes.claude, 'rules', 'rulebook', rule.relPath);
-        const fm = serializeFrontmatter(
-          { paths: rule.frontmatter.paths },
-          { keyOrder: ['paths'], alwaysQuoteKeys: new Set(['paths']) },
-        );
-        projections.set(dest, {
-          content: `${fm}${generatedBanner(rule.sourcePath)}\n\n${rule.body}\n`,
-          sourcePath: rule.sourcePath,
-          harness: 'claude',
-          mode,
-          isRootManaged: false,
-        });
-        ruleProjections.get(rule.relPath).push(dest);
-      } else if (mode === 'on-demand' && globalCfg.claudeOnDemand === 'skill') {
-        const skillName = `rule-${rule.slug}`;
-        const dest = path.join(harnessHomes.claude, 'skills', skillName, 'SKILL.md');
-        const fm = serializeFrontmatter(
-          { name: skillName, description: rule.frontmatter.description, 'user-invocable': false },
-          { keyOrder: ['name', 'description', 'user-invocable'], alwaysQuoteKeys: new Set(['description']) },
-        );
-        projections.set(dest, {
-          content: `${fm}${generatedBanner(rule.sourcePath)}\n\n${rule.body}\n`,
-          sourcePath: rule.sourcePath,
-          harness: 'claude',
-          mode,
-          isRootManaged: false,
-        });
-        ruleProjections.get(rule.relPath).push(dest);
-      } else if (mode === 'manual' && globalCfg.claudeManual === 'skill') {
-        const skillName = `rule-${rule.slug}`;
-        const dest = path.join(harnessHomes.claude, 'skills', skillName, 'SKILL.md');
-        const fm = serializeFrontmatter(
-          { name: skillName, description: rule.frontmatter.description, 'disable-model-invocation': true },
-          { keyOrder: ['name', 'description', 'disable-model-invocation'], alwaysQuoteKeys: new Set(['description']) },
-        );
-        projections.set(dest, {
-          content: `${fm}${generatedBanner(rule.sourcePath)}\n\n${rule.body}\n`,
-          sourcePath: rule.sourcePath,
-          harness: 'claude',
-          mode,
-          isRootManaged: false,
-        });
-        ruleProjections.get(rule.relPath).push(dest);
-      }
-    }
-  }
-
-  // 2. OpenAI Codex global projections (~/.codex/AGENTS.md)
-  if (enabled.includes('codex')) {
-    const codexAlways = alwaysRules.filter((r) => ruleTargetsHarness(r, 'codex', enabled));
-    const codexModular = validRules
-      .filter((r) => r.frontmatter.mode !== 'always' && ruleTargetsHarness(r, 'codex', enabled))
-      .sort((a, b) => a.relPath.localeCompare(b.relPath));
-    const codexInner = buildAgentsMdInner(codexAlways, codexModular, { ...globalCfg, harnesses: enabled }, {
+  registry.global({
+    harnessHomes, rulesRoot, globalCfg, enabled, validRules, alwaysRules, projections, ruleProjections,
+    generatedBanner, renderManagedBlock, renderGlobalRootFile, errors, warnings,
+    buildCodexIndex: (always, modular) => buildAgentsMdInner(always, modular, { ...globalCfg, harnesses: enabled }, {
       indexLocationLabel: rulesRoot,
-    });
-    const codexRootFile = path.join(harnessHomes.codex, 'AGENTS.md');
-    projections.set(codexRootFile, {
-      content: renderGlobalRootFile(codexRootFile, codexInner, rootMode, rulesRoot),
-      sourcePath: rulesRoot,
-      harness: 'codex',
-      mode: 'always',
-      isRootManaged: rootMode === 'managed-section',
-    });
-    for (const r of codexAlways) ruleProjections.get(r.relPath).push(codexRootFile);
-    for (const r of codexModular) ruleProjections.get(r.relPath).push(`${codexRootFile}#modular-rules-index`);
-  }
-
-  // 3. Google Antigravity global projections (~/.gemini/config/AGENTS.md + rules/rulebook--*.md)
-  if (enabled.includes('antigravity')) {
-    const agAlways = alwaysRules.filter((r) => ruleTargetsHarness(r, 'antigravity', enabled));
-    const agAlwaysInner = agAlways.map((r) => r.body).filter(Boolean).join('\n\n').trim();
-    const agRootFile = path.join(harnessHomes.antigravity, 'AGENTS.md');
-    projections.set(agRootFile, {
-      content: renderGlobalRootFile(agRootFile, agAlwaysInner, rootMode, rulesRoot),
-      sourcePath: rulesRoot,
-      harness: 'antigravity',
-      mode: 'always',
-      isRootManaged: rootMode === 'managed-section',
-    });
-    for (const r of agAlways) ruleProjections.get(r.relPath).push(agRootFile);
-
-    for (const rule of validRules) {
-      const mode = rule.frontmatter.mode;
-      if (mode === 'always' || !ruleTargetsHarness(rule, 'antigravity', enabled)) continue;
-      const dest = path.join(harnessHomes.antigravity, 'rules', `rulebook--${rule.slug}.md`);
-
-      if (mode === 'glob') {
-        const converted = toAntigravityGlobs(rule.frontmatter.paths);
-        for (const e of converted.errors) errors.push(`${rule.sourcePath}: ${e}`);
-        for (const w of converted.warnings) warnings.push(`${rule.sourcePath}: ${w}`);
-        const desc =
-          String(rule.frontmatter.description || '').trim() ||
-          `Apply rules for ${rule.frontmatter.paths.join(', ')}`;
-        const fm = serializeFrontmatter(
-          { trigger: 'glob', description: desc, globs: converted.globsString },
-          { keyOrder: ['trigger', 'description', 'globs'], alwaysQuoteKeys: new Set(['description', 'globs']) },
-        );
-        projections.set(dest, {
-          content: `${fm}${generatedBanner(rule.sourcePath)}\n\n${rule.body}\n`,
-          sourcePath: rule.sourcePath,
-          harness: 'antigravity',
-          mode,
-          isRootManaged: false,
-        });
-        ruleProjections.get(rule.relPath).push(dest);
-      } else if (mode === 'on-demand' || mode === 'manual') {
-        const trigger = mode === 'on-demand' ? 'model_decision' : 'manual';
-        const fm = serializeFrontmatter(
-          { trigger, description: rule.frontmatter.description },
-          { keyOrder: ['trigger', 'description'], alwaysQuoteKeys: new Set(['description']) },
-        );
-        projections.set(dest, {
-          content: `${fm}${generatedBanner(rule.sourcePath)}\n\n${rule.body}\n`,
-          sourcePath: rule.sourcePath,
-          harness: 'antigravity',
-          mode,
-          isRootManaged: false,
-        });
-        ruleProjections.get(rule.relPath).push(dest);
-      }
-    }
-  }
-
-  // 4. Extra harness global adapters (cursor, copilot, windsurf)
-  compileExtraGlobalAdapters({
-    harnessHomes,
-    rulesRoot,
-    globalCfg,
-    enabled,
-    validRules,
-    alwaysRules,
-    projections,
-    ruleProjections,
-    generatedBanner,
-    renderManagedBlock,
+    }),
   });
 
   // 5. Global canonical policies (~/.config/rulebook/policies/*.json -> ~/.codex/rules/ + ~/.claude/settings.json)
@@ -268,7 +123,7 @@ export function planGlobalProjections(env = process.env, change = null) {
     harnessHomes,
     enabled,
     policies: loadedPolicies.policies,
-    prevManagedSettings: prevGlobalManifest.managedSettingsEntries || {},
+    prevManagedSettings: prevGlobalManifest.managedSettingsEntries,
   });
   errors.push(...policyPlan.errors);
   for (const [dest, entry] of policyPlan.projections.entries()) {
@@ -300,11 +155,21 @@ export function planGlobalProjections(env = process.env, change = null) {
   };
 }
 
+// Reuse a freshly assembled plan for read-only context collection.
+/** @param {C.GlobalPlan} plan @param {NodeJS.ProcessEnv} env @returns {C.GlobalSync} */
+export function checkGlobalPlan(plan,env){
+  recoverFiles(journalLocation(globalRulesDir(env),env),true);
+  return synchronizeGlobal(plan,{check:true,env});
+}
+
 // Sync (or check drift for) global-scope projections.
+/** @param {C.SyncOptions&C.Environment} [options] @returns {C.GlobalSync} */
 export function syncGlobal({ check = false, force = false, env = process.env } = {}) {
+  recoverFiles(journalLocation(globalRulesDir(env), env), check);
   return synchronizeGlobal(planGlobalProjections(env), { check, force, env });
 }
 
+/** @param {C.GlobalPlan} plan @param {C.SyncOptions&Required<C.Environment>} options @returns {C.GlobalSync} */
 function synchronizeGlobal(plan, { check = false, force = false, env, change = null }) {
 
   if (!plan.installed) {
@@ -348,6 +213,7 @@ function synchronizeGlobal(plan, { check = false, force = false, env, change = n
   const prevSet = new Set(prevManifest.files.map((p) => path.resolve(p)));
   const desiredFiles = [...plan.projections.keys()].map((p) => path.resolve(p)).sort();
   const desiredSet = new Set(desiredFiles);
+  /** @type {Map<string,string|null>} */
   const originals = new Map();
 
   const created = [];
@@ -357,7 +223,7 @@ function synchronizeGlobal(plan, { check = false, force = false, env, change = n
   const conflicts = [];
 
   for (const abs of desiredFiles) {
-    const entry = plan.projections.get(abs);
+    const entry = plannedOutput(plan.projections,abs);
     if (!fs.existsSync(abs)) {
       originals.set(abs, null);
       created.push(abs);
@@ -390,6 +256,7 @@ function synchronizeGlobal(plan, { check = false, force = false, env, change = n
   }
 
   // Prune obsolete non-root global projections that belong to rulebook
+  /** @type {Map<string,string>} */
   const retired = new Map();
   const rootFiles = new Set([
     path.join(plan.harnessHomes.claude, 'CLAUDE.md'),
@@ -452,6 +319,7 @@ function synchronizeGlobal(plan, { check = false, force = false, env, change = n
   }
 
   if (!check) {
+    /** @type {Map<string,string|null>} */
     const desired = new Map();
     const base = globalRulesDir(env);
     if (change) {
@@ -460,11 +328,11 @@ function synchronizeGlobal(plan, { check = false, force = false, env, change = n
       desired.set(file, change.content);
     }
     for (const dest of [...created, ...updated]) {
-      desired.set(dest, retired.get(dest) ?? plan.projections.get(dest).content);
+      desired.set(dest, retired.get(dest) ?? plannedOutput(plan.projections,dest).content);
     }
     for (const dest of pruned) desired.set(dest, null);
     if (manifestChanged) desired.set(manifestFile, nextManifestContent);
-    commitFiles(desired, originals);
+    commitDurably(journalLocation(base, env), desired, originals);
     const boundaries = [...Object.values(plan.harnessHomes),
       path.join(plan.harnessHomes.claude, 'rules'), path.join(plan.harnessHomes.claude, 'skills'),
       path.join(plan.harnessHomes.antigravity, 'rules')];
@@ -490,6 +358,7 @@ function synchronizeGlobal(plan, { check = false, force = false, env, change = n
 }
 
 // Initialize global rulebook under ~/.config/rulebook/ (default managed-section on harness root files).
+/** @param {C.GlobalInitOptions} [options] @returns {C.GlobalInit} */
 export function initGlobal({
   harnesses = DEFAULT_GLOBAL_CONFIG.global.harnesses,
   rootFileMode = DEFAULT_GLOBAL_CONFIG.global.rootFileMode,
@@ -502,9 +371,11 @@ export function initGlobal({
 } = {}) {
   const globalHome = resolveGlobalHome(env);
   const rulesRoot = globalRulesDir(env);
+  recoverFiles(journalLocation(rulesRoot, env), dryRun);
   const loaded = loadGlobalConfig(env);
   const now = new Date().toISOString();
 
+  /** @type {GlobalConfig} */
   const nextCfg = {
     ...loaded.config,
     version: CONFIG_VERSION,
@@ -547,19 +418,7 @@ export function initGlobal({
   saveGlobalConfig(nextCfg, env);
 
   if (shouldWriteStarter) {
-    const starter = [
-      '---',
-      'description: "Global personal engineering guidelines applied across all repositories"',
-      'mode: always',
-      'priority: 10',
-      '---',
-      '',
-      '# Global Rules',
-      '',
-      'Keep global always-on instructions concise — they share Antigravity\'s 20,000-token rules budget with every project.',
-      '',
-    ].join('\n');
-    fs.writeFileSync(starterFile, starter, 'utf8');
+    fs.writeFileSync(starterFile, GLOBAL_STARTER, 'utf8');
   }
 
   const sync = syncGlobal({ check: false, force, env });
@@ -576,72 +435,21 @@ export function initGlobal({
   };
 }
 
-export function upsertGlobalRule({
-  name,
-  mode,
-  description,
-  paths,
-  harnesses,
-  priority,
-  id,
-  overrides,
-  locked,
-  lifecycle,
-  body,
-  sync = true,
-  force = false,
-  env = process.env,
-}) {
+/** @param {C.Upsert&C.Environment} input @returns {C.Saved&{scope:'global'}} */
+export function upsertGlobalRule(input) {
+  const {name, sync = true, force = false, env = process.env} = input;
   const rulesRoot = globalRulesDir(env);
+  recoverFiles(journalLocation(rulesRoot, env));
   const relPath = normalizeRuleRelPath(name);
   const absPath = resolveInside(rulesRoot, relPath);
 
-  const cleanPaths = Array.isArray(paths)
-    ? [...new Set(paths.map((p) => String(p).trim().replace(/^\.\//, '')).filter(Boolean))]
-    : [];
-  const cleanHarnesses = Array.isArray(harnesses) ? [...new Set(harnesses.map(String))] : [];
-
-  const fmData = {};
   const before = fs.existsSync(absPath) ? fs.readFileSync(absPath, 'utf8') : null;
-  const previous = before === null ? {} : parseFrontmatter(before).data;
-  for (const field of LIFECYCLE_FIELDS) {
-    const value = lifecycle?.[field] ?? previous[field];
-    if (value !== undefined) fmData[field] = value;
-  }
-  if (id !== undefined && id !== '') fmData.id = id;
-  if (description !== undefined && description !== '') fmData.description = description;
-  fmData.mode = mode;
-  if (cleanPaths.length > 0) fmData.paths = cleanPaths;
-  if (cleanHarnesses.length > 0) fmData.harnesses = cleanHarnesses;
-  if (priority !== undefined && priority !== null) fmData.priority = priority;
-  if (overrides !== undefined && overrides !== '') fmData.overrides = overrides;
-  if (locked !== undefined) fmData.locked = Boolean(locked);
-
-  const validation = validateRuleFrontmatter(fmData, `${rulesRoot}/${relPath}`);
-  const globErrors = [];
-  if (mode === 'glob' && cleanPaths.length > 0) {
-    const analysis = analyzeClaudePaths(cleanPaths);
-    globErrors.push(...analysis.errors);
-  }
-  if (validation.errors.length > 0 || globErrors.length > 0) {
-    return {
-      ok: false,
-      scope: 'global',
-      sourcePath: absPath,
-      errors: [...validation.errors, ...globErrors],
-      warnings: validation.warnings,
-    };
-  }
-
-  const fm = serializeFrontmatter(fmData, {
-    keyOrder: ['id', 'description', 'mode', 'paths', 'harnesses', 'priority', 'overrides', 'locked'],
-    alwaysQuoteKeys: new Set(['description', 'paths', 'overrides']),
-  });
-  const cleanBody = String(body ?? '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
+  const draft = prepareRuleDraft(input, before, `${rulesRoot}/${relPath}`);
+  if (!draft.ok) return {...draft,scope:'global',sourcePath:absPath};
   const existed = before !== null;
-  const change = { relPath, before, content: `${fm}\n${cleanBody}\n` };
+  const change = {relPath,before,content:draft.content};
   const syncResult = sync ? synchronizeGlobal(planGlobalProjections(env, change), { force, env, change }) : null;
-  if (!sync) commitCanonicalChange(globalRulesDir(env), change);
+  if (!sync) commitCanonicalChange(globalRulesDir(env), change, env);
   return {
     ok: syncResult ? syncResult.ok : true,
     scope: 'global',
@@ -649,14 +457,16 @@ export function upsertGlobalRule({
     relPath,
     absPath,
     sourcePath: absPath,
-    warnings: [...validation.warnings, ...(syncResult?.warnings ?? [])],
+    warnings: [...draft.warnings, ...(syncResult?.warnings ?? [])],
     errors: syncResult?.errors ?? [],
     sync: syncResult,
   };
 }
 
+/** @param {string} name @param {C.EditOptions&C.Environment} [options] @returns {C.Removed&{scope:'global'}} */
 export function removeGlobalRule(name, { sync = true, env = process.env } = {}) {
   const rulesRoot = globalRulesDir(env);
+  recoverFiles(journalLocation(rulesRoot, env));
   const relPath = normalizeRuleRelPath(name);
   const absPath = resolveInside(rulesRoot, relPath);
 
@@ -670,7 +480,7 @@ export function removeGlobalRule(name, { sync = true, env = process.env } = {}) 
 
   const change = { relPath, before: fs.readFileSync(absPath, 'utf8'), content: null };
   const syncResult = sync ? synchronizeGlobal(planGlobalProjections(env, change), { env, change }) : null;
-  if (!sync) commitCanonicalChange(rulesRoot, change);
+  if (!sync) commitCanonicalChange(rulesRoot, change, env);
   return {
     ok: syncResult ? syncResult.ok : true,
     scope: 'global',
@@ -681,9 +491,11 @@ export function removeGlobalRule(name, { sync = true, env = process.env } = {}) 
   };
 }
 
+/** @param {NodeJS.ProcessEnv} [env] @returns {C.GlobalAudit} */
 export function auditGlobal(env = process.env) {
   const plan = planGlobalProjections(env);
   const budgets = plan.config.global.budgets;
+  /** @type {C.Finding[]} */
   const findings = [];
 
   if (!plan.installed) {
@@ -708,7 +520,7 @@ export function auditGlobal(env = process.env) {
     });
   }
 
-  for (const lv of plan.lockedViolations || []) {
+  for (const lv of plan.lockedViolations) {
     findings.push({
       severity: 'error',
       code: lv.code,
@@ -759,7 +571,7 @@ export function auditGlobal(env = process.env) {
         severity: 'error',
         code: 'global_conflict',
         provider: 'cross-provider',
-        file: c.split(':')[0],
+        file: c.split(':')[0] ?? c,
         message: c,
         docUri: 'rulebook://docs/index',
       });
@@ -835,7 +647,7 @@ export function auditGlobal(env = process.env) {
       const raw = fs.readFileSync(full, 'utf8');
       if (raw.includes(GENERATED_PREFIX)) continue;
       const parsed = parseFrontmatter(raw);
-      if (!parsed.hasFrontmatter || !VALID_ANTIGRAVITY_TRIGGERS.has(parsed.data.trigger)) {
+      if (!parsed.hasFrontmatter || typeof parsed.data['trigger'] !== 'string' || !VALID_ANTIGRAVITY_TRIGGERS.has(parsed.data['trigger'])) {
         findings.push({
           severity: 'error',
           code: 'antigravity_global_missing_trigger',
@@ -879,3 +691,16 @@ export function auditGlobal(env = process.env) {
     findings,
   };
 }
+
+export const GLOBAL_STARTER = [
+  '---',
+  'description: "Global personal engineering guidelines applied across all repositories"',
+  'mode: always',
+  'priority: 10',
+  '---',
+  '',
+  '# Global Rules',
+  '',
+  'Keep global always-on instructions concise — they share Antigravity\'s 20,000-token rules budget with every project.',
+  '',
+ ].join('\n');
