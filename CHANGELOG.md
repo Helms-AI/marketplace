@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-13
+
+### Added
+
+- **helms-design:** find approved artwork and interactive scene sources (#137) (56ae2ce)
+
 ## [1.61.1] - 2026-12-13
 
 ### Fixed
