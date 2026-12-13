@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.61.1] - 2026-12-13
+
+### Fixed
+
+- deploy harness-spi-architect 0.4.1 (#136) (abc2008)
+  Vendors harness-spi-architect 0.4.1 (was 0.4.0) from ryanhelms/harness-spi-architect@d29bee9, built, tested and strict-validated by ryanhelms/harness-spi-architect CI (https://github.com/ryanhelms/harness-spi-architect/actions/runs/49054077977).
+
 ## [1.61.0] - 2026-12-13
 
 ### Added
