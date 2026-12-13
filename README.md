@@ -99,7 +99,11 @@ The plugin repository builds and tests its own release. The shared workflow copi
 
 3. Use the Helms AI Marketplace Publisher app installed on this repository only. Give the approved source workflow access to the `HELMS_MARKETPLACE_APP_PRIVATE_KEY` Actions secret. Keep site deployment and private catalog credentials separate. The workflow mints a short-lived token scoped to this repository. Existing callers can also pass `marketplace-token` with the same permissions.
 
-When the source version differs from `plugins/<name>/.vendored-from`, [vendor.yml](.github/workflows/vendor.yml) builds and tests the plugin. [scripts/vendor.mjs](scripts/vendor.mjs) validates the copy, records the source version and commit in `.vendored-from`, and updates the catalog. It removes the Claude manifest's version so clients can follow commits unless `vendor.json` sets `keepVersion` to `true`. The workflow opens a pull request titled `feat: deploy <name> <version>` or `fix: deploy <name> <version>` for a patch.
+**Bump the plugin version for every published change.** [Claude Code refreshes cached plugins when their version changes](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version). Keep the release version in `.claude-plugin/plugin.json` and leave it out of the plugin's catalog entry. The marketplace's `metadata.version` tracks the catalog release separately.
+
+When the source version differs from `plugins/<name>/.vendored-from`, [vendor.yml](.github/workflows/vendor.yml) builds and tests the plugin. [scripts/vendor.mjs](scripts/vendor.mjs) keeps the source version in the copied manifest, checks it against the plan, writes the source version and commit to `.vendored-from` and strictly validates the finished copy before replacing the previous plugin. The legacy `keepVersion` setting has no effect. The workflow opens a pull request titled `feat: deploy <name> <version>` or `fix: deploy <name> <version>` for a patch.
+
+Run `node --test test/vendor.test.mjs` to verify the catalog, source markers and vendoring behavior. With Claude Code installed, run `claude plugin validate --strict .claude-plugin/marketplace.json` and `claude plugin validate --strict plugins/<name>` to check the catalog and a packaged plugin.
 
 ### Shared website and dependency workflows
 
