@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.63.3] - 2026-12-13
+
+### Fixed
+
+- deploy agent-bus 2.12.2 (#143) (2e1e44d)
+  Vendor the verified Agent Bus 2.12.2 launcher from Helms-AI/agent-bus@8d0477b.
+
 ## [1.63.2] - 2026-12-13
 
 ### Fixed
