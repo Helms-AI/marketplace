@@ -47731,7 +47731,7 @@ function registerKbAddSource(ctx) {
       const unknown2 = cites.filter((c) => !lib.get(c));
       if (unknown2.length) return refuse(`Nothing was written: no concept has the id ${unknown2.join(", ")}. Find the citing concepts with kb_search.`);
       if (args.id !== void 0 && !SOURCE_ID2.test(args.id)) return refuse(`Nothing was written: the source id "${args.id}" must be letters, digits, dots, hyphens or underscores.`);
-      const meta3 = await fetchPageMetadata(resource, { timeoutMs: ctx.writer.config.fetchTimeoutMs, userAgent: `mcp-apps-kb/${"0.1.5"}` });
+      const meta3 = await fetchPageMetadata(resource, { timeoutMs: ctx.writer.config.fetchTimeoutMs, userAgent: `mcp-apps-kb/${"0.1.6"}` });
       const title = args.title?.replace(/\s+/g, " ").trim() || meta3.title;
       if (!title) {
         return refuse(`Nothing was written: ${meta3.read ? "the page has no title" : `the page could not be read (${meta3.problem})`}, so pass title, with the version it describes.`);
@@ -47979,7 +47979,7 @@ function registerKbPromote(ctx) {
     "kb_promote",
     {
       title: "Promote overlay concepts",
-      description: "[WRITE] Copies the named concepts from the local overlay (~/.config/mcp-app-developer/kb) into MCP_APPS_KB_WRITE_ROOT, byte for byte, which must be set to the knowledge/ folder of a checkout of the ryanhelms/mcp-app-developer repository. Name each id; there is no promote-all. The write root's index.md and log.md are kept up to date, and the result is checked as a whole bundle, so a concept citing an overlay-only source is refused until that source is promoted too. The overlay keeps its copies. The concepts reach users through a pull request from the worktree.",
+      description: "[WRITE] Copies the named concepts from the local overlay (~/.config/mcp-app-developer/kb) into MCP_APPS_KB_WRITE_ROOT, byte for byte, which must be set to the knowledge/ folder of a checkout of the Helms-AI/mcp-app-developer repository. Name each id; there is no promote-all. The write root's index.md and log.md are kept up to date, and the result is checked as a whole bundle, so a concept citing an overlay-only source is refused until that source is promoted too. The overlay keeps its copies. The concepts reach users through a pull request from the worktree.",
       inputSchema: {
         ids: array(string2().min(1).max(300)).min(1).max(50).describe('The overlay concept ids to copy, such as ["sources/mcp-sdk-1-32-1", "techniques/debounce-view-calls"].')
       },
@@ -47989,7 +47989,7 @@ function registerKbPromote(ctx) {
       const { writeRoot, overlayRoot } = ctx.writer.config;
       if (!writeRoot) {
         return refuse(
-          `Nothing was written: kb_promote copies overlay concepts into the write root, and ${WRITE_ROOT_ENV} is not set. Take a checkout of the ryanhelms/mcp-app-developer repository, set ${WRITE_ROOT_ENV} to its knowledge/ folder, and restart this server.`
+          `Nothing was written: kb_promote copies overlay concepts into the write root, and ${WRITE_ROOT_ENV} is not set. Take a checkout of the Helms-AI/mcp-app-developer repository, set ${WRITE_ROOT_ENV} to its knowledge/ folder, and restart this server.`
         );
       }
       let overlay;
@@ -50311,7 +50311,7 @@ function registerKbViews(server, context) {
 var SERVER_NAME = "mcp-apps-kb";
 function createServer(options) {
   const server = new McpServer(
-    { name: SERVER_NAME, version: "0.1.5" },
+    { name: SERVER_NAME, version: "0.1.6" },
     {
       instructions: "Docs server for building MCP Apps. It holds a knowledge bundle in OKF 0.2 on the MCP Apps spec, the ext-apps SDK, AG-UI and CopilotKit. Start with kb_search, then kb_read the ids it returns. kb_recipe answers how to do a task, kb_diagnose a symptom, kb_example a worked view, kb_lifecycle the message sequence. lint_app checks a view. kb_list and kb_sources browse; kb_check reports conformance. Every answer names each concept's type, status and staleness; treat a STALE, draft or local concept as a lead to check, not a fact. The [WRITE] tools (kb_add_source, kb_write_concept, kb_edit_concept, kb_verify, kb_promote) write to MCP_APPS_KB_WRITE_ROOT when it is set, otherwise to a local overlay in ~/.config/mcp-app-developer/kb, never to the installed plugin; say where before writing. Call kb_verify only when the person says they checked that concept."
     }
