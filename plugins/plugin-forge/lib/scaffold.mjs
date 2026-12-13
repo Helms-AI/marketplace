@@ -200,7 +200,6 @@ function renderDependabotYml({ withSite }) {
   return renderDependabotConfig({
     sitePath: withSite ? 'site' : '.',
     hasRootPackageJson: true,
-    githubPackageDirs: withSite ? ['/site'] : [],
   });
 }
 
@@ -583,18 +582,21 @@ export function addSite({
       {
         id: 'claude',
         label: 'Claude Code',
+        harnessPrompt: `Install ${displayName} in Claude Code from ${DEFAULT_MARKETPLACE}.`,
         command: `/plugin install ${slug} --marketplace ${DEFAULT_MARKETPLACE}`,
         note: 'Restart Claude Code after install.',
       },
       {
         id: 'codex',
         label: 'OpenAI Codex',
+        harnessPrompt: `Add the ${DEFAULT_MARKETPLACE} repository from GitHub to Codex as a plugin marketplace.`,
         command: `codex plugin marketplace add https://github.com/${DEFAULT_MARKETPLACE}`,
         note: `Enable ${slug}@${DEFAULT_MARKETPLACE_ALIAS} in /plugins.`,
       },
       {
         id: 'antigravity',
         label: 'Google Antigravity',
+        harnessPrompt: `Copy ${slug} from the marketplace checkout to ~/.gemini/config/plugins/${slug}.`,
         command: `cp -R plugins/${slug} ~/.gemini/config/plugins/${slug}`,
         note: 'Ships native Antigravity plugin and MCP manifests.',
       },
@@ -603,15 +605,23 @@ export function addSite({
     quickstart: [
       {
         title: 'Install website packages from GitHub Packages',
+        harnessPrompt: `Install the website dependencies from GitHub Packages with my GitHub CLI credentials without showing my token.`,
         command: 'NODE_AUTH_TOKEN=$(gh auth token) npm --prefix site install',
       },
       {
         title: 'Preview the plugin site locally',
+        harnessPrompt: `Start the website development server locally and give me its URL.`,
         command: 'npm --prefix site run dev',
       },
       {
-        title: 'Verify types, tests, rules, and versioned build',
+        title: 'Verify types, tests and production build',
+        harnessPrompt: `Check the website types, run the tests and build the site. Stop on the first failure.`,
         command: 'npm --prefix site run typecheck && npm --prefix site test && npm --prefix site run build',
+        steps: [
+          { harnessPrompt: 'Check the website’s TypeScript types.', command: 'npm --prefix site run typecheck' },
+          { harnessPrompt: 'Run the website tests.', command: 'npm --prefix site test' },
+          { harnessPrompt: 'Build the website for production.', command: 'npm --prefix site run build' },
+        ],
       },
     ],
     releases: [
@@ -696,6 +706,9 @@ export function addSite({
   // Sync rulebook first so deploy validation can verify projections
   let rulebookResult = null;
   if (withRulebook) {
+    // Older hub snapshots still describe the previous deployment process. Seed
+    // local overrides before syncing and preserve existing project rules.
+    copyDirFiltered(path.join(PLUGIN_ROOT, 'templates', 'rules'), path.join(absRepo, '.rules'), dryRun, written);
     rulebookResult = wireRulebook(absRepo, { pack: 'plugin-full', dryRun, env, spiProvider: rulebookProvider });
   }
 
@@ -839,7 +852,7 @@ export function initPlugin({
       private: true,
       type: 'module',
       description: desc,
-      engines: { node: '>=22' },
+      engines: { node: '^22.18.0 || >=24' },
       scripts: {
         test: 'node --test test/*.test.mjs',
         validate: 'claude plugin validate --strict .',
@@ -999,10 +1012,8 @@ npm run check:rules
       'HELMS_MARKETPLACE_APP_PRIVATE_KEY (Actions, provisioned separately for the Helms AI marketplace)',
       ...(withSite
         ? [
-            'Provision site secrets from Helms-AI/plugin-deploy-vault via `npm run setup:github` (or `plugin-forge setup-github`)',
             'CLOUDFLARE_API_TOKEN (Actions: Cloudflare Workers Scripts Edit)',
             'CLOUDFLARE_ACCOUNT_ID (Actions: Cloudflare Account ID)',
-            'PACKAGES_READ_TOKEN (Actions + Dependabot: read:packages for @helms-ai/tokens & @helms-ai/ui)',
           ]
         : []),
     ],
