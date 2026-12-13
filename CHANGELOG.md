@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.65.0] - 2026-12-13
+
+### Added
+
+- deploy agent-bus 2.13.0 (#155) (0344d45)
+  Vendors agent-bus 2.13.0 (was 2.12.2) from Helms-AI/agent-bus@47104be, built, tested and strict-validated by Helms-AI/agent-bus CI (https://github.com/Helms-AI/agent-bus/actions/runs/49079504435).
+
 ## [1.64.0] - 2026-12-13
 
 ### Added
