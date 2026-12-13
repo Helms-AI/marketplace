@@ -13,6 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  plugin-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test test/vendor.test.mjs
+      - run: npm install -g @anthropic-ai/claude-code@2.1.339
+      - name: Strictly validate the catalog and each packaged plugin
+        run: |
+          claude plugin validate --strict .claude-plugin/marketplace.json
+          for plugin in plugins/*/; do
+            claude plugin validate --strict "$plugin"
+          done
+
   public-only:
     runs-on: ubuntu-latest
     steps:
