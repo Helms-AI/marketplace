@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.63.1] - 2026-12-13
+
+### Fixed
+
+- deploy mcp-app-developer 0.1.6 (#141) (3f6176d)
+
 ## [1.63.0] - 2026-12-13
 
 ### Added
