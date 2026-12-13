@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-13
+
+### Added
+
+- deploy harness-spi-architect 0.4.0 (#135) (b3d86c4)
+  Vendors harness-spi-architect 0.4.0 (was 0.3.3) from ryanhelms/harness-spi-architect@5b53fef, built, tested and strict-validated by ryanhelms/harness-spi-architect CI (https://github.com/ryanhelms/harness-spi-architect/actions/runs/49053567099).
+
+### Fixed
+
+- **helms-design:** replace the placeholder icon and add the approved marketplace artwork (#134) (b0010c7)
+
 ## [1.60.2] - 2026-12-13
 
 ### Fixed
