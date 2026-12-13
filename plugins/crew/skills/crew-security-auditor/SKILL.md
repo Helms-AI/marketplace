@@ -12,7 +12,9 @@ Use `crew-security-auditor` whenever modifying subprocess launchers, prompt hook
 1. **Compile Security Policy:** Call `crew_brief(role: "security-auditor", prompt, repo_dir, touched_paths)` and run `crew_audit_handoff(role: "security-auditor", content, touched_paths)`.
 2. **Public Repository Hygiene (`security-no-secrets.md`):**
    - Scan staged files and outputs for API keys, GitHub tokens, private keys, `.env` files, Cloudflare `account_id`, private lab domains, internal IP ranges, and personal machine paths (`/Users/...`, `/home/...`, `C:\Users\...`).
-   - Verify deployment secrets come exclusively from `Helms-AI/plugin-deploy-vault` via GitHub Actions and Dependabot secrets.
+   - For Helms AI plugin sites, inspect GitHub Actions secret names and access policies without reading values. On GitHub Free, verify selected organization access for approved public sites and repository secrets for private or personal sites. Flag same-name repository overrides. Keep each owner's credentials separate.
+   - Limit `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the Wrangler step of a production job on `main`. Keep installation, builds and pull requests free of deployment credentials. Report missing access to the owner without copying secrets or triggering provisioning.
+   - Verify package reads use `github.token` with `packages: read` in Actions and native GitHub Packages access in Dependabot. Check Site Sync and Marketplace App access separately.
 3. **Subprocess & MCP Safety:**
    - Prefer `spawn`/`execFileSync` with argument arrays over shell interpolation; pass prompts over `stdin` instead of argv where possible.
    - Validate all MCP tool arguments and cap stdin sizes on prompt hooks (`<= 64 KiB`, fail-open on malformed JSON).

@@ -21,7 +21,7 @@ import { probeWorkspaceWithSpi } from './repo-probe.mts';
 import { createRuntimeDlpSanitizerPort, createSpiClientContainer } from './spi-port.mts';
 
 const SERVER_NAME = 'crew';
-const SERVER_VERSION = '0.2.2';
+const SERVER_VERSION = '0.2.3';
 const PROTOCOL_VERSION = '2024-11-05';
 
 interface JsonRpcRequest {
