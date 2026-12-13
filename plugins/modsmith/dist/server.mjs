@@ -48023,7 +48023,7 @@ var driftDataSchema = object({
 });
 
 // src/server/net.ts
-var USER_AGENT = "Mozilla/5.0 (compatible; modsmith/0.1; +https://github.com/ryanhelms/modsmith)";
+var USER_AGENT = "Mozilla/5.0 (compatible; modsmith/0.1; +https://github.com/Helms-AI/modsmith)";
 var ALLOWED_HOSTS = ["www.claudemod.com", "api.github.com", "raw.githubusercontent.com", "github.com"];
 var MAX_REDIRECTS = 3;
 var CLAUDEMOD_DISALLOWED = ["/api/", "/auth/", "/admin"];
@@ -51736,7 +51736,7 @@ async function lookupGitHubTokenViaSpi(options) {
     },
     context: {
       workspace: workspaceRoot,
-      caller: "ryanhelms/modsmith",
+      caller: "Helms-AI/modsmith",
       deadlineMs: timeoutMs
     }
   };

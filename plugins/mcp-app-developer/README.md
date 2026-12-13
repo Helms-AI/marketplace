@@ -25,7 +25,7 @@ host, and not yet in Claude Desktop or the ext-apps basic-host.
 ## Install
 
 ```
-/plugin marketplace add ryanhelms/marketplace
+/plugin marketplace add Helms-AI/marketplace
 /plugin install mcp-app-developer@ryanhelms
 ```
 
@@ -250,7 +250,7 @@ node scripts/okf-check.mjs knowledge
 ```
 
 Never commit `dist/`. CI builds it, and the workspace's publish job copies the
-built plugin into `ryanhelms/marketplace` when the version in
+built plugin into `Helms-AI/marketplace` when the version in
 `.claude-plugin/plugin.json` changes. Two builds of the same source are
 byte-identical, the app included; `tests/build.test.mjs` checks that.
 
