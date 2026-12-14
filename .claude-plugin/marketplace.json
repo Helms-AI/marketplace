@@ -82,6 +82,11 @@
       "name": "harness-spi-registry",
       "source": "./plugins/harness-spi-registry",
       "description": "Find contracts, generate typed clients and propose tested registry contributions."
+    },
+    {
+      "name": "swift-developer",
+      "source": "./plugins/swift-developer",
+      "description": "Swift architecture, design-token, testing and tooling guidance for coding agents, with Rulebook rules for Swift projects."
     }
   ]
 }
