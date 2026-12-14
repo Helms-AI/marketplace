@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-14
+
+### Fixed
+
+- deploy mcp-app-developer 0.1.7 (#194) (6588ac5)
+  Vendors mcp-app-developer 0.1.7 (was 0.1.6) from Helms-AI/mcp-app-developer@0317b40, built, tested and strict-validated by Helms-AI/mcp-app-developer CI (https://github.com/Helms-AI/mcp-app-developer/actions/runs/49370571382).
+- deploy northstar 0.5.7 (#193) (48d2c0d)
+  Vendors northstar 0.5.7 (was 0.5.6) from Helms-AI/northstar@5223072, built, tested and strict-validated by Helms-AI/northstar CI (https://github.com/Helms-AI/northstar/actions/runs/49370562279).
+- deploy harness-detection 0.7.1 (#192) (c3ba1b0)
+  Vendors harness-detection 0.7.1 (was 0.7.0) from Helms-AI/harness-detection@6293e8f, built, tested and strict-validated by Helms-AI/harness-detection CI (https://github.com/Helms-AI/harness-detection/actions/runs/49370587172).
+
 ## [2.1.1] - 2026-12-14
 
 ### Fixed
