@@ -1,6 +1,30 @@
 # Helms AI plugin marketplace
 
-[Helms-AI/marketplace](https://github.com/Helms-AI/marketplace) hosts the public Helms AI plugins. The [catalog](.claude-plugin/marketplace.json) keeps the name `ryanhelms` so existing plugin identifiers still work. Use `Helms-AI/marketplace` to add the repository and `@ryanhelms` to select a plugin.
+[Helms-AI/marketplace](https://github.com/Helms-AI/marketplace) hosts the public Helms AI plugins. The [catalog](.claude-plugin/marketplace.json) is named `helms-ai`. Use `Helms-AI/marketplace` to add the repository and `@helms-ai` to select a plugin.
+
+## Moving from `@ryanhelms`
+
+The catalog was named `ryanhelms` before this release. A client that added it under the old name keeps the old plugin identifiers and stops receiving updates. Remove the old marketplace, add it again and reinstall each plugin. Replace `helms-design` with each plugin you use.
+
+Claude Code:
+
+```bash
+claude plugin uninstall helms-design@ryanhelms
+claude plugin marketplace remove ryanhelms
+claude plugin marketplace add Helms-AI/marketplace
+claude plugin install helms-design@helms-ai
+```
+
+Codex:
+
+```bash
+codex plugin remove helms-design@ryanhelms
+codex plugin marketplace remove ryanhelms
+codex plugin marketplace add Helms-AI/marketplace
+codex plugin add helms-design@helms-ai
+```
+
+Settings files that list `"<plugin>@ryanhelms"` under `enabledPlugins` need the same change. Cursor already used `helms-ai`.
 
 ## Install Helms Design
 
@@ -10,14 +34,14 @@
 
 ```bash
 claude plugin marketplace add Helms-AI/marketplace
-claude plugin install helms-design@ryanhelms
+claude plugin install helms-design@helms-ai
 ```
 
 ### Codex
 
 ```bash
 codex plugin marketplace add Helms-AI/marketplace
-codex plugin add helms-design@ryanhelms
+codex plugin add helms-design@helms-ai
 ```
 
 ### Antigravity
