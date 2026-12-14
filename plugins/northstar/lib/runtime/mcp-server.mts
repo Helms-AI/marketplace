@@ -38,6 +38,60 @@ import { NorthstarRuntimeFacade } from './github-adapter.mts';
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
+export const READ_ONLY_HEADER = 'x-mcp-read-only' as const;
+export const READ_ONLY_ENV_VAR = 'NORTHSTAR_READ_ONLY' as const;
+
+export type ToolAccessLevel = 'read' | 'write' | 'destructive';
+
+export interface RpcRequest {
+  readonly jsonrpc?: string | undefined;
+  readonly id?: string | number | null | undefined;
+  readonly method?: string | undefined;
+  readonly params?: Record<string, unknown> | undefined;
+  readonly headers?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+export interface RpcHandleOptions {
+  readonly sessionRepo?: string | undefined;
+  readonly defaultCwd?: string | undefined;
+  readonly runtime?: NorthstarRuntimeFacade | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly headers?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+export interface ServeMcpOptions {
+  readonly defaultCwd?: string | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly headers?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+function isTruthyFlag(value: unknown): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return /^(?:true|1)$/i.test(value.trim());
+  return false;
+}
+
+function hasReadOnlyHeader(headers: Readonly<Record<string, string | undefined>> | undefined): boolean {
+  if (!headers) return false;
+  for (const [key, val] of Object.entries(headers)) {
+    if (key.toLowerCase() === READ_ONLY_HEADER && isTruthyFlag(val)) return true;
+  }
+  return false;
+}
+
+export function isReadOnlyMode(request?: RpcRequest | null, options?: RpcHandleOptions): boolean {
+  if (hasReadOnlyHeader(request?.headers) || hasReadOnlyHeader(options?.headers)) return true;
+  const meta = request?.params?._meta;
+  if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+    const rec = meta as Record<string, unknown>;
+    for (const [key, val] of Object.entries(rec)) {
+      if (key.toLowerCase() === READ_ONLY_HEADER && isTruthyFlag(val)) return true;
+    }
+  }
+  if (options?.readOnly !== undefined) return options.readOnly;
+  return isTruthyFlag(process.env[READ_ONLY_ENV_VAR]);
+}
+
 interface JsonSchemaProperty {
   readonly type: 'string' | 'boolean' | 'number' | 'array' | 'object';
   readonly description?: string;
@@ -53,6 +107,7 @@ interface JsonSchemaObject {
 
 interface ToolDescriptor {
   readonly name: string;
+  readonly access: ToolAccessLevel;
   readonly description: string;
   readonly inputSchema: JsonSchemaObject;
   readonly handler: (args: Record<string, unknown>) => Promise<unknown> | unknown;
@@ -194,6 +249,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
   return [
     {
       name: 'northstar_status',
+      access: 'read',
       description:
         'Read repository features, permissions, linked Projects v2, roadmap, Wiki, harnesses and scorecard. Present preflight.prompt for all missing setup before starting work.',
       inputSchema: {
@@ -216,6 +272,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_init',
+      access: 'write',
       description:
         'Check all required GitHub features before creating the roadmap branch and standard labels. Ask the user about preflight.prompt before retrying. Wiki enablement requires explicit approval.',
       inputSchema: {
@@ -253,6 +310,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_reconcile',
+      access: 'write',
       description:
         'Idempotently reconcile canonical refs/heads/northstar-roadmap with GitHub Wiki: imports unilateral human /wiki/Trajectory edits into the branch and projects managed pages to /wiki/* while preserving Home.md and reporting drift or conflicts.',
       inputSchema: {
@@ -277,6 +335,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_harvest',
+      access: 'read',
       description:
         'Harvest the full Reality Dossier for a tri-agent roadmap swarm: Wiki Trajectory & Registry, git commits since last run, PRs, Releases, Issues with two-way human-pin reconciliation, Milestones, Discussions + reactions, and Projects v2.',
       inputSchema: {
@@ -299,6 +358,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_validate',
+      access: 'read',
       description:
         'Run the Chain of Responsibility validation pipeline: schema compliance, lowercase rm-NNN IDs, referential integrity, acyclic DAG check, critical path computation, and dlp-sanitizer@0.1 SPI / built-in hygiene scan.',
       inputSchema: {
@@ -319,6 +379,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_render',
+      access: 'read',
       description:
         'Deterministically render Roadmap.md (Mermaid DAG, Quadrant Matrix, Scorecard, Metadata Cards), Roadmap-Registry.md, Roadmap-Ideas.md, Roadmap-Log.md, and _Sidebar.md.',
       inputSchema: {
@@ -350,6 +411,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_merge',
+      access: 'read',
       description:
         'EIP Proposal Aggregator: deterministically merge tri-agent Round 1/Round 2 proposals & votes into a Roadmap-Registry while honoring human_pin: true, recording majority Non-Goal rejections in DeadLetterChannel, and validating DAG acyclicity.',
       inputSchema: {
@@ -371,6 +433,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_step_upsert',
+      access: 'write',
       description:
         'Add or update a single roadmap step (pinning with human_pin: true by default), re-validate the DAG, and optionally publish across all GitHub surfaces.',
       inputSchema: {
@@ -430,6 +493,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_sync',
+      access: 'write',
       description:
         'Validate, secret-scrub, plan declarative SyncCommands, and publish across GitHub Wiki, Labels, Milestones, idempotent Issues, Discussions, and Projects v2. Defaults to full-auto mode.',
       inputSchema: {
@@ -505,6 +569,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_swarm_statement',
+      access: 'read',
       description:
         'Generate swarm prompts. Only execute=true starts read-only agent turns through the configured invocation provider. Never publishes.',
       inputSchema: {
@@ -550,6 +615,7 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
     },
     {
       name: 'northstar_webhook_route',
+      access: 'read',
       description:
         'Process an incoming GitHub Webhook event through the EIP Content-Based Webhook Router (HMAC check, delivery deduplication, anti-loop filter, and multi-target Recipient List dispatch plan to agents, agent-messaging@1 rooms, or fast-path GitHub sync).',
       inputSchema: {
@@ -578,8 +644,8 @@ function buildToolDefinitions(runtime: NorthstarRuntimeFacade, defaultCwd: strin
 }
 
 export async function handleRpc(
-  request: { readonly jsonrpc?: string; readonly id?: string | number | null; readonly method?: string; readonly params?: Record<string, unknown> } | null | undefined,
-  options: { readonly sessionRepo?: string; readonly defaultCwd?: string | undefined; readonly runtime?: NorthstarRuntimeFacade | undefined } = {},
+  request: RpcRequest | null | undefined,
+  options: RpcHandleOptions = {},
 ) {
   const { method, id, params = {} } = request ?? {};
   if (id === undefined) return null;
@@ -616,15 +682,20 @@ export async function handleRpc(
 
   const runtime = options.runtime ?? new NorthstarRuntimeFacade();
   const tools = buildToolDefinitions(runtime, options.defaultCwd ?? process.cwd());
+  const readOnly = isReadOnlyMode(request, options);
 
   if (method === 'tools/list') {
-    return ok({ tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+    const visibleTools = readOnly ? tools.filter((t) => t.access === 'read') : tools;
+    return ok({ tools: visibleTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
   }
 
   if (method !== 'tools/call') return err(-32601, `Unknown MCP method: ${String(method)}`);
 
   const descriptor = tools.find((t) => t.name === params.name);
   if (!descriptor) return err(-32602, `Unknown tool: ${String(params.name)}`);
+  if (readOnly && descriptor.access !== 'read') {
+    return err(-32602, `Tool "${descriptor.name}" is disabled in read-only mode`);
+  }
 
   const toolArgs = params.arguments ?? {};
   try {
@@ -653,7 +724,7 @@ export async function handleRpc(
 export async function serveMcp(
   stream: Readable = process.stdin,
   output: Writable = process.stdout,
-  options: { readonly defaultCwd?: string | undefined } = {},
+  options: ServeMcpOptions = {},
 ): Promise<void> {
   const sessionRepo = workspaceRepo(options.defaultCwd);
   const runtime = new NorthstarRuntimeFacade();
@@ -679,7 +750,13 @@ export async function serveMcp(
         write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } });
         continue;
       }
-      const reply = await handleRpc(msg, { sessionRepo, defaultCwd: options.defaultCwd, runtime });
+      const reply = await handleRpc(msg as RpcRequest, {
+        sessionRepo,
+        defaultCwd: options.defaultCwd,
+        runtime,
+        readOnly: options.readOnly,
+        headers: options.headers,
+      });
       if (reply) write(reply);
     }
     if (buffer.length > MAX_FRAME_BYTES) throw new Error('MCP frame exceeds size limit');
