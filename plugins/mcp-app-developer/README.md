@@ -26,7 +26,7 @@ host, and not yet in Claude Desktop or the ext-apps basic-host.
 
 ```
 /plugin marketplace add Helms-AI/marketplace
-/plugin install mcp-app-developer@ryanhelms
+/plugin install mcp-app-developer@helms-ai
 ```
 
 It needs no configuration to start: no credentials, no settings, no network.
