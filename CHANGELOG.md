@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-14
+
+### Fixed
+
+- deploy crew 0.2.6 (#191) (954edab)
+  Vendors crew 0.2.6 (was 0.2.5) from Helms-AI/crew@ac6b261, built, tested and strict-validated by Helms-AI/crew CI (https://github.com/Helms-AI/crew/actions/runs/49369543724).
+
 ## [2.1.0] - 2026-12-14
 
 ### Added
