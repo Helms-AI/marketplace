@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-14
+
+### Added
+
+- deploy swift-developer 0.1.0 (#201) (0800d13)
+  Vendors swift-developer 0.1.0 (was nothing) from Helms-AI/swift-developer@c167a0d, built, tested and strict-validated by Helms-AI/swift-developer CI (https://github.com/Helms-AI/swift-developer/actions/runs/49383282432).
+
 ## [2.3.0] - 2026-12-14
 
 ### Added
