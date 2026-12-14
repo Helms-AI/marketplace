@@ -1,0 +1,12 @@
+{
+  "name": "swift-developer",
+  "displayName": "Swift Developer",
+  "version": "0.1.0",
+  "description": "Swift architecture, design-token, testing and tooling guidance for coding agents, with Rulebook rules for Swift projects.",
+  "author": "Helms-AI",
+  "repository": "https://github.com/Helms-AI/swift-developer",
+  "homepage": "https://github.com/Helms-AI/swift-developer",
+  "skills": [
+    "./skills"
+  ]
+}
