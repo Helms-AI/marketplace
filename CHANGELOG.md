@@ -7,6 +7,18 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-14
+
+### Added
+
+- deploy harness-spi-architect 0.5.1 (#200) (2e53d92)
+  Vendors harness-spi-architect 0.5.1 (was 0.4.3) from Helms-AI/harness-spi-architect@22028e9, built, tested and strict-validated by Helms-AI/harness-spi-architect CI (https://github.com/Helms-AI/harness-spi-architect/actions/runs/49372325065).
+
+### Fixed
+
+- deploy rulebook 0.11.1 (#199) (6c9ca2a)
+  Vendors rulebook 0.11.1 (was 0.11.0) from Helms-AI/rulebook@35fe2c0, built, tested and strict-validated by Helms-AI/rulebook CI (https://github.com/Helms-AI/rulebook/actions/runs/49372335768).
+
 ## [2.1.2] - 2026-12-14
 
 ### Fixed
