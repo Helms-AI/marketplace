@@ -52475,7 +52475,7 @@ function createServer(options) {
   };
   const types = options.types ?? (async () => loadTypes({ env, build: await claudeBuild() }));
   return createCoreServer({
-    version: true ? "0.2.4" : "dev",
+    version: true ? "0.2.5" : "dev",
     instructions: INSTRUCTIONS,
     kb: createKnowledgeBase([{ origin: "shipped", root: options.knowledgeRoot, indexFile: options.indexFile }]),
     ratings: new Ratings(),
