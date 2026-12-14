@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-14
+
+### Fixed
+
+- deploy harness-spi 0.15.1 (#198) (4af516d)
+  Vendors harness-spi 0.15.1 (was 0.15.0) from Helms-AI/harness-spi@6c35ec9, built, tested and strict-validated by Helms-AI/harness-spi CI (https://github.com/Helms-AI/harness-spi/actions/runs/49371831628).
+- deploy harness-coordinator 0.2.2 (#197) (1e8d84b)
+  Vendors harness-coordinator 0.2.2 (was 0.2.1) from Helms-AI/harness-coordinator@b742b86, built, tested and strict-validated by Helms-AI/harness-coordinator CI (https://github.com/Helms-AI/harness-coordinator/actions/runs/49371819406).
+- deploy modsmith 0.2.5 (#196) (71b2cc9)
+  Vendors modsmith 0.2.5 (was 0.2.4) from Helms-AI/modsmith@d5bf2bb, built, tested and strict-validated by Helms-AI/modsmith CI (https://github.com/Helms-AI/modsmith/actions/runs/49371857362).
+
 ## [2.1.2] - 2026-12-14
 
 ### Fixed
