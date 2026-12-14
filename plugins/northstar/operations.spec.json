@@ -1,0 +1,603 @@
+{
+  "specVersion": "1.0.0",
+  "service": {
+    "name": "northstar",
+    "toolPrefix": "northstar_",
+    "version": "0.5.7",
+    "description": "Autonomous tri-agent (Antigravity, Claude Code, Codex) roadmap and trajectory system backed by GitHub Wikis, Issues, Discussions, Milestones, Projects v2, and an event-driven EIP webhook router."
+  },
+  "operations": [
+    {
+      "id": "status",
+      "cli": {
+        "path": ["status"],
+        "summary": "Inspect repository features, permissions, linked Projects v2, roadmap, Wiki, harnesses, and scorecard."
+      },
+      "mcp": {
+        "name": "northstar_status",
+        "title": "Northstar Status",
+        "description": "Read repository features, permissions, linked Projects v2, roadmap, Wiki, harnesses and scorecard. Present preflight.prompt for all missing setup before starting work."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "wiki": {
+            "type": "string",
+            "enum": ["auto", "off"],
+            "description": "Wiki projection probe mode (\"auto\" or \"off\")."
+          },
+          "project_number": {
+            "type": "string",
+            "description": "Use a linked GitHub Projects v2 number, auto for a single eligible project, or none to opt out."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "repo": { "type": "string" },
+          "storage": { "type": "object" },
+          "preflight": { "type": "object" },
+          "scorecard": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "init",
+      "cli": {
+        "path": ["init"],
+        "summary": "Initialize canonical roadmap branch, standard GitHub labels, and optional Wiki projection."
+      },
+      "mcp": {
+        "name": "northstar_init",
+        "title": "Initialize Northstar Repository",
+        "description": "Check all required GitHub features before creating the roadmap branch and standard labels. Ask the user about preflight.prompt before retrying. Wiki enablement requires explicit approval."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "vision": {
+            "type": "string",
+            "description": "Optional initial Ultimate Vision paragraph for Trajectory.md."
+          },
+          "project_number": {
+            "type": "string",
+            "description": "Use a linked GitHub Projects v2 number, auto for a single eligible project, or none to opt out."
+          },
+          "allow_partial": {
+            "type": "boolean",
+            "description": "Only after the user accepts limited operation in response to preflight.prompt. Never grants permissions."
+          },
+          "north_stars": {
+            "type": "array",
+            "description": "Optional list of { id, title, outcome } North Star objectives."
+          },
+          "non_goals": {
+            "type": "array",
+            "description": "Optional list of explicit Non-Goal strings."
+          },
+          "wiki": {
+            "type": "string",
+            "enum": ["auto", "off"],
+            "description": "Wiki projection mode (\"auto\" default, or \"off\")."
+          },
+          "enable_wiki": {
+            "type": "boolean",
+            "description": "Attempt to enable repository Wiki via GitHub API when disabled (requires Administration: write)."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Preview without mutating GitHub or pushing branches/wiki."
+          },
+          "push": {
+            "type": "boolean",
+            "description": "Commit and push canonical branch and Wiki projection (default true)."
+          },
+          "push_wiki": {
+            "type": "boolean",
+            "description": "Deprecated alias for push (default true)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "repo": { "type": "string" },
+          "storage": { "type": "object" },
+          "preflight": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "reconcile",
+      "cli": {
+        "path": ["reconcile"],
+        "summary": "Reconcile canonical refs/heads/northstar-roadmap with GitHub Wiki."
+      },
+      "mcp": {
+        "name": "northstar_reconcile",
+        "title": "Reconcile Canonical Branch and Wiki",
+        "description": "Idempotently reconcile canonical refs/heads/northstar-roadmap with GitHub Wiki: imports unilateral human /wiki/Trajectory edits into the branch and projects managed pages to /wiki/* while preserving Home.md and reporting drift or conflicts."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true,
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "wiki": {
+            "type": "string",
+            "enum": ["auto", "off"],
+            "description": "Wiki projection mode (\"auto\" default, or \"off\")."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Preview reconciliation without pushing commits."
+          },
+          "push": {
+            "type": "boolean",
+            "description": "Push branch imports and Wiki projection commits (default true)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "storage": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "harvest",
+      "cli": {
+        "path": ["harvest"],
+        "summary": "Harvest Reality Dossier across git commits, PRs, Releases, Issues, Milestones, Discussions, and Projects v2."
+      },
+      "mcp": {
+        "name": "northstar_harvest",
+        "title": "Harvest Reality Dossier",
+        "description": "Harvest the full Reality Dossier for a tri-agent roadmap swarm: Wiki Trajectory & Registry, git commits since last run, PRs, Releases, Issues with two-way human-pin reconciliation, Milestones, Discussions + reactions, and Projects v2."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "commit_limit": {
+            "type": "number",
+            "description": "Maximum commits since last run (default 40)."
+          },
+          "wiki": {
+            "type": "string",
+            "enum": ["auto", "off"]
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "repo": { "type": "string" },
+          "registry": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "validate",
+      "cli": {
+        "path": ["validate"],
+        "summary": "Validate Roadmap-Registry schema, referential integrity, DAG acyclicity, critical path, and DLP hygiene."
+      },
+      "mcp": {
+        "name": "northstar_validate",
+        "title": "Validate Roadmap Registry",
+        "description": "Run the Chain of Responsibility validation pipeline: schema compliance, lowercase rm-NNN IDs, referential integrity, acyclic DAG check, critical path computation, and dlp-sanitizer@0.1 SPI / built-in hygiene scan."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "registry": { "type": "object" },
+          "registry_markdown": { "type": "string" },
+          "registry_path": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "errors": { "type": "array" },
+          "warnings": { "type": "array" },
+          "analysis": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "render",
+      "cli": {
+        "path": ["render"],
+        "summary": "Deterministically render Roadmap.md, Roadmap-Registry.md, Roadmap-Ideas.md, Roadmap-Log.md, and _Sidebar.md."
+      },
+      "mcp": {
+        "name": "northstar_render",
+        "title": "Render Wiki Bundle",
+        "description": "Deterministically render Roadmap.md (Mermaid DAG, Quadrant Matrix, Scorecard, Metadata Cards), Roadmap-Registry.md, Roadmap-Ideas.md, Roadmap-Log.md, and _Sidebar.md."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "registry": { "type": "object" },
+          "registry_markdown": { "type": "string" },
+          "registry_path": { "type": "string" },
+          "delta": { "type": "object" },
+          "drift_notes": { "type": "array" },
+          "trajectory_proposals": { "type": "array" },
+          "questions": { "type": "array" },
+          "transport": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "files": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "merge",
+      "cli": {
+        "path": ["merge"],
+        "summary": "Deterministically merge tri-agent proposals and votes into a Roadmap-Registry."
+      },
+      "mcp": {
+        "name": "northstar_merge",
+        "title": "Merge Tri-Agent Proposals",
+        "description": "EIP Proposal Aggregator: deterministically merge tri-agent Round 1/Round 2 proposals & votes into a Roadmap-Registry while honoring human_pin: true, recording majority Non-Goal rejections in DeadLetterChannel, and validating DAG acyclicity."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "registry": { "type": "object" },
+          "proposals": { "type": "array" }
+        },
+        "required": ["proposals"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "registry": { "type": "object" },
+          "validation": { "type": "object" },
+          "analysis": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "step.upsert",
+      "cli": {
+        "path": ["step", "upsert"],
+        "summary": "Add or update a single roadmap step with human_pin and optionally publish across GitHub surfaces."
+      },
+      "mcp": {
+        "name": "northstar_step_upsert",
+        "title": "Upsert Roadmap Step",
+        "description": "Add or update a single roadmap step (pinning with human_pin: true by default), re-validate the DAG, and optionally publish across all GitHub surfaces."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "registry": { "type": "object" },
+          "step": { "type": "object" },
+          "base_revision": { "type": "string" },
+          "human_pin": { "type": "boolean" },
+          "project_number": {
+            "type": "string",
+            "description": "Use a linked GitHub Projects v2 number, auto for a single eligible project, or none to opt out."
+          },
+          "allow_partial": {
+            "type": "boolean",
+            "description": "Only after the user accepts limited operation in response to preflight.prompt. Never grants permissions."
+          },
+          "sync": { "type": "boolean" },
+          "autonomy_mode": {
+            "type": "string",
+            "enum": ["full-auto", "wiki-auto", "review"]
+          }
+        },
+        "required": ["step"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "step": { "type": "object" },
+          "registry": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "sync",
+      "cli": {
+        "path": ["sync"],
+        "summary": "Validate, secret-scrub, plan SyncCommands, and publish across GitHub Wiki, Labels, Milestones, Issues, Discussions, and Projects v2."
+      },
+      "mcp": {
+        "name": "northstar_sync",
+        "title": "Sync Roadmap to GitHub Surfaces",
+        "description": "Validate, secret-scrub, plan declarative SyncCommands, and publish across GitHub Wiki, Labels, Milestones, idempotent Issues, Discussions, and Projects v2. Defaults to full-auto mode."
+      },
+      "policy": {
+        "access": "write",
+        "audit": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "registry": { "type": "object" },
+          "registry_markdown": { "type": "string" },
+          "base_revision": {
+            "type": "string",
+            "description": "Expected canonical refs/heads/northstar-roadmap commit SHA for optimistic concurrency."
+          },
+          "review_id": {
+            "type": "string",
+            "description": "Verified review from this MCP session. Uses the exact reviewed registry and revision."
+          },
+          "wiki": {
+            "type": "string",
+            "enum": ["auto", "off"],
+            "description": "Wiki projection mode (\"auto\" default, or \"off\")."
+          },
+          "autonomy_mode": {
+            "type": "string",
+            "enum": ["full-auto", "wiki-auto", "review"]
+          },
+          "promote_tiers": { "type": "array" },
+          "use_discussions": { "type": "boolean" },
+          "project_number": {
+            "type": "string",
+            "description": "Use a linked GitHub Projects v2 number, auto for a single eligible project, or none to opt out."
+          },
+          "allow_partial": {
+            "type": "boolean",
+            "description": "Only after the user accepts limited operation in response to preflight.prompt. Never grants permissions."
+          },
+          "delta": { "type": "object" },
+          "drift_notes": { "type": "array" },
+          "trajectory_proposals": { "type": "array" },
+          "questions": { "type": "array" },
+          "transport": { "type": "string" },
+          "focus": { "type": "string" },
+          "notes": { "type": "string" },
+          "dry_run": { "type": "boolean" },
+          "push": { "type": "boolean" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "commands": { "type": "array" },
+          "storage": { "type": "object" }
+        }
+      }
+    },
+    {
+      "id": "swarm.statement",
+      "cli": {
+        "path": ["swarm-statement"],
+        "summary": "Generate tri-agent swarm prompts or run read-only two-round reviews when execute=true."
+      },
+      "mcp": {
+        "name": "northstar_swarm_statement",
+        "title": "Generate Swarm Statement",
+        "description": "Generate swarm prompts. Only execute=true starts read-only agent turns through the configured invocation provider. Never publishes."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repo_path": {
+            "type": "string",
+            "description": "Path to the local git repository (defaults to current working directory)."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "autonomy_mode": {
+            "type": "string",
+            "enum": ["full-auto", "wiki-auto", "review"]
+          },
+          "peer_mode": {
+            "type": "string",
+            "enum": ["hybrid", "bus-only", "cli-only"]
+          },
+          "execute": {
+            "type": "boolean",
+            "description": "Explicitly run two rounds of read-only reviews in hybrid mode. May consume model usage."
+          },
+          "wiki": {
+            "type": "string",
+            "enum": ["auto", "off"]
+          },
+          "focus_prompt": { "type": "string" },
+          "promote_tiers": { "type": "array" },
+          "use_discussions": { "type": "boolean" },
+          "project_number": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "config": { "type": "object" },
+          "statement": { "type": "string" }
+        }
+      }
+    },
+    {
+      "id": "webhook.route",
+      "cli": {
+        "path": ["webhook-route"],
+        "summary": "Route a GitHub Webhook event through the EIP Content-Based Router."
+      },
+      "mcp": {
+        "name": "northstar_webhook_route",
+        "title": "Route GitHub Webhook Event",
+        "description": "Process an incoming GitHub Webhook event through the EIP Content-Based Webhook Router (HMAC check, delivery deduplication, anti-loop filter, and multi-target Recipient List dispatch plan to agents, agent-messaging@1 rooms, or fast-path GitHub sync)."
+      },
+      "policy": {
+        "access": "read",
+        "idempotent": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "GitHub X-GitHub-Event name (e.g. gollum, issues, issue_comment, pull_request, release, discussion)."
+          },
+          "delivery_id": {
+            "type": "string",
+            "description": "Unique X-GitHub-Delivery UUID for idempotent deduplication."
+          },
+          "payload": {
+            "type": "object",
+            "description": "Parsed GitHub webhook JSON payload."
+          },
+          "signature256": {
+            "type": "string",
+            "description": "Optional X-Hub-Signature-256 header when webhookSecret is configured."
+          }
+        },
+        "required": ["event", "payload"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "accepted": { "type": "boolean" },
+          "ruleMatched": { "type": "string" },
+          "targets": { "type": "array" }
+        }
+      }
+    }
+  ]
+}

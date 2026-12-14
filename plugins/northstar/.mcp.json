@@ -10,6 +10,7 @@
       ],
       "env_vars": [
         "NORTHSTAR_PLUGIN_ROOT",
+        "NORTHSTAR_READ_ONLY",
         "CLAUDE_PLUGIN_ROOT",
         "CODEX_PLUGIN_ROOT",
         "ANTIGRAVITY_PLUGIN_ROOT",
