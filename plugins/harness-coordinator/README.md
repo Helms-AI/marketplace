@@ -8,10 +8,10 @@ A live board of the agent sessions running on this machine. It shows which sessi
 
 ```bash
 claude plugin marketplace add Helms-AI/marketplace
-claude plugin install harness-coordinator@ryanhelms
+claude plugin install harness-coordinator@helms-ai
 ```
 
-Or inside Claude Code: `/plugin install harness-coordinator@ryanhelms`.
+Or inside Claude Code: `/plugin install harness-coordinator@helms-ai`.
 
 ### Requirements
 
