@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-14
+
+### Breaking
+
+- rename the marketplace catalog to helms-ai (#189) (9918a60)
+
 ## [1.84.0] - 2026-12-14
 
 ### Added
