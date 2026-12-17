@@ -81,6 +81,7 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 | [northstar](plugins/northstar/) | Coordinate a roadmap across coding agents and GitHub projects. |
 | [plugin-forge](plugins/plugin-forge/) | Scaffold plugins, build their websites and automate releases. |
 | [rulebook](plugins/rulebook/) | Manage shared agent rules and policies across clients. |
+| [sculta-3d-modeling](plugins/sculta-3d-modeling/) | Model 3D parts in Sculta, inspect geometry and export meshes or Blender scenes. |
 
 ## Publish a plugin
 

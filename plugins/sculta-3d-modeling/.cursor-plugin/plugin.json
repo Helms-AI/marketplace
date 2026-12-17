@@ -1,0 +1,15 @@
+{
+  "name": "sculta-3d-modeling",
+  "version": "0.1.0",
+  "description": "Build editable 3D models with Sculta, check geometry, preview assemblies and export meshes or Blender scenes.",
+  "author": {
+    "name": "Helms AI"
+  },
+  "repository": "https://github.com/Helms-AI/sculta-3d-modeling",
+  "homepage": "https://github.com/Helms-AI/sculta-3d-modeling",
+  "license": "MIT",
+  "displayName": "Sculta 3D Modeling",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "logo": "./.claude-plugin/icon.png"
+}

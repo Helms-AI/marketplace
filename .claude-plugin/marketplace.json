@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Helms AI plugins for agent coordination, routing, MCP Apps, development tools, rules and website design.",
-    "version": "2.5.0"
+    "version": "2.6.0"
   },
   "plugins": [
     {
@@ -87,6 +87,11 @@
       "name": "swift-developer",
       "source": "./plugins/swift-developer",
       "description": "Swift architecture, design-token, testing and tooling guidance for coding agents, with Rulebook rules for Swift projects."
+    },
+    {
+      "name": "sculta-3d-modeling",
+      "source": "./plugins/sculta-3d-modeling",
+      "description": "Build editable 3D models with Sculta, check geometry, preview assemblies and export meshes or Blender scenes."
     }
   ]
 }
