@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-17
+
+### Added
+
+- deploy sculta-3d-modeling 0.1.0 (#205) (e23841e)
+  Vendor Helms-AI/sculta-3d-modeling@223ac9f and register the plugin in the Cursor catalog and installation guide.
+
 ## [2.6.0] - 2026-12-17
 
 ### Added
