@@ -1,0 +1,22 @@
+{
+  "name": "sculta-3d-modeling",
+  "version": "0.1.0",
+  "description": "Build editable 3D models with Sculta, check geometry, preview assemblies and export meshes or Blender scenes.",
+  "author": {
+    "name": "Helms AI"
+  },
+  "repository": "https://github.com/Helms-AI/sculta-3d-modeling",
+  "homepage": "https://github.com/Helms-AI/sculta-3d-modeling",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Sculta 3D Modeling",
+    "shortDescription": "Model, inspect and export 3D assemblies with Sculta",
+    "developerName": "Helms AI",
+    "defaultPrompt": [
+      "Build a small tabletop radio with a movable tuning dial. Show the preview and give me a GLB and its editable Sculta source."
+    ],
+    "logo": "./.claude-plugin/icon.png"
+  }
+}

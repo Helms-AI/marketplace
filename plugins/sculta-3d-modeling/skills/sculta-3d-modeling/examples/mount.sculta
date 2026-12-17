@@ -1,0 +1,13 @@
+# Two-hole bracket plate with a central cable opening.
+units("mm")
+width = 84
+height = 34
+thickness = 5
+pitch = 64
+bore = 4.5
+plate = box(width, height, thickness, z0=0)
+  | bevel(vertical, 6, segs=8)
+  | bevel(top_rim, 0.8, segs=3)
+  | cut([cyl(bore/2, thickness+2, at=(x,0,thickness/2)) for x in [-pitch/2,pitch/2]])
+  | cut(cyl(9, thickness+2, z0=-1))
+  | mat("Brushed alloy", color=(0.6,0.68,0.76), metallic=0.75, roughness=0.4)
