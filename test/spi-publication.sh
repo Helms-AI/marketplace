@@ -53,3 +53,13 @@ git commit -qm unrelated
 reject verify_payload harness-spi 0.16.1 123456789 HEAD~2 HEAD
 blob=wrong
 reject verify_payload harness-spi 0.16.1 123456789 HEAD~2 HEAD^
+
+# A reverse merge authenticated by GITHUB_TOKEN invalidates the checked head
+# without triggering new PR checks. Only the three publisher branches opt out.
+cd - >/dev/null
+filter=$(sed -n "s/.*--jq '\\(.*\\)').*/\\1/p" .github/workflows/reverse-merge.yml)
+test -n "$filter"
+selected=$(jq -nr '[ "vendor/harness-spi-0.16.1", "vendor/harness-spi-architect-0.6.1",
+  "vendor/harness-spi-registry-0.2.2", "vendor/other-1.2.3", "feature",
+  "vendor/harness-spi-example-1.0.0" ] | to_entries | map({headRefName:.value,number:.key,mergeable:"MERGEABLE"})' | jq -r "$filter")
+[[ "$selected" == $'3\n4\n5' ]]

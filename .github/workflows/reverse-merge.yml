@@ -42,7 +42,8 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BASE_BRANCH: ${{ inputs.base_branch || github.ref_name }}
         run: |
-          prs=$(gh pr list --repo "$GITHUB_REPOSITORY"             --base "$BASE_BRANCH"             --state open             --limit 100             --json number,mergeable             --jq '.[] | select(.mergeable != "CONFLICTING") | .number')
+          # Preserve verified SPI heads. GITHUB_TOKEN updates suppress fresh guards.
+          prs=$(gh pr list --repo "$GITHUB_REPOSITORY"             --base "$BASE_BRANCH"             --state open             --limit 100             --json number,mergeable,headRefName             --jq '.[] | select(.mergeable != "CONFLICTING") | select(.headRefName | test("^vendor/harness-spi(-architect|-registry)?-[0-9]+[.][0-9]+[.][0-9]+$") | not) | .number')
 
           if [ -z "$prs" ]; then
             echo "No open non-conflicting PRs targeting $BASE_BRANCH."
