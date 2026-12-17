@@ -1,0 +1,24 @@
+{
+  "diffPercent": 90,
+  "ceilingPercent": 95,
+  "maxLiftPercent": 0.5,
+  "liftUnits": 10,
+  "baseline": {
+    "lines": {
+      "covered": 124,
+      "total": 121487
+    },
+    "statements": {
+      "covered": 139,
+      "total": 133374
+    },
+    "functions": {
+      "covered": 19,
+      "total": 21830
+    },
+    "branches": {
+      "covered": 82,
+      "total": 118509
+    }
+  }
+}
