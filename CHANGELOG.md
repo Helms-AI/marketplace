@@ -7,6 +7,16 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-17
+
+### Added
+
+- **helms-design:** add anti-ai-slop-audit skill (#204) (2da2031)
+
+### Maintenance
+
+- add automatic reverse-merge workflow for open PRs (fe614a4)
+
 ## [2.5.0] - 2026-12-14
 
 ### Added
