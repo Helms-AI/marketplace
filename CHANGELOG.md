@@ -7,6 +7,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.9.3] - 2026-12-17
+
+### Fixed
+
+- publish catalog tags atomically and preserve SPI guard results (#211) (5f5166e)
+
 ## [2.9.2] - 2026-12-17
 
 ### Fixed
