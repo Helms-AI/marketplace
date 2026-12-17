@@ -8,12 +8,22 @@ Start with the product slug. If the request describes an idea, search by subject
 - **GitHub.** With access to the private `Helms-AI/design-assets` repository, open the README on the default branch. Read `manifest.json` at that same revision through GitHub or an authenticated connector. Follow the relative artwork and source paths in the matching entry.
 - **Public references.** If the library is unavailable, continue with the product's existing files. Compare [helms.ai](https://helms.ai/), [Agent Bus](https://agent-bus.helms.ai/), [Harness SPI](https://harness-spi.helms.ai/) or [sbx](https://sbx.helms.ai/). Use the visible behavior and composition for inspiration. Distinguish a public reference from a verified master.
 
+## Helms AI cast
+
+For the full cast, always include Pilot with Pi, Claude, Codex, Gemini and Grok. Pilot is the permanent Helms AI mascot. He represents Ryan Helms personally. Never assign him a harness or agent role, even when he coordinates the group.
+
+Check `shared.cast` in the design library’s `manifest.json` for the complete roster. Choose the source by role.
+
+- **Pilot.** In `shared/pilot/`, use **Studio** as his primary portrait. Choose **Listening** when he takes in a request or **Coordinating** when he directs the group. Keep the blue helmet, orange center stripe, black visor and two white rectangular eyes in every pose. Keep the private artwork out of public packages.
+- **Five harnesses.** Follow `shared.homepage` to the original WebGPU characters in `Helms-AI/ui/js/agents.js`. Use the referenced meshes and gestures for these five. A harness-only scene can draw from this set.
+
 ## Search the catalog
 
 Run these read-only queries in a local clone or apply the same filters to the GitHub file.
 
 ```sh
 cd ~/GitHub/helms-ai/design-assets
+jq '.shared | {cast, homepage}' manifest.json
 jq '.identities[] | select(.slug == "agent-bus")' manifest.json
 jq -r '.identities[] | select([.description,.logoDescription,.demo.keywords[]] | join(" ") | test("terminal|compass|Claude"; "i")) | [.slug, .assets.poster.path, .demo.file, .demo.function] | @tsv' manifest.json
 ```
