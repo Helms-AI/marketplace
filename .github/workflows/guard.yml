@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: 24
       - run: node --test test/vendor.test.mjs
+      - run: bash test/spi-publication.sh
       - run: npm install -g @anthropic-ai/claude-code@2.1.339
       - name: Strictly validate the catalog and each packaged plugin
         run: |
