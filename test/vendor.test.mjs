@@ -97,7 +97,7 @@ function invoke({ src, market, bin }, command, version = "1.0.1") {
     join(root, "scripts/vendor.mjs"), command, "--marketplace", market, "--source", src, "--sha", "a1234567890",
   ], {
     encoding: "utf8",
-    env: { PATH: bin + delimiter + process.env.PATH, GITHUB_ACTIONS: "true", NAME: "demo", VERSION: version },
+    env: { NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE, PATH: bin + delimiter + process.env.PATH, GITHUB_ACTIONS: "true", NAME: "demo", VERSION: version },
   });
 }
 
