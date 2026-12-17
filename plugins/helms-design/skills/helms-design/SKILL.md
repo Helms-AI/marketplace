@@ -31,4 +31,6 @@ For logos, characters, backgrounds, social cards or motion, use the [asset disco
 
 Use the [visual checks and screenshots](references/visual-checks.md) for the selected site. Distinguish package adoption, matching shared components and rendered page design. An import or a passing sync check proves only part of the result. Report the site type, tested revision, package versions, interaction checks and remaining differences.
 
+For a full-surface UI/UX critique across every reachable page, modal, drawer, and plugin tab (web, macOS, Electron, mobile, or TUI), run the companion [anti-ai-slop-audit skill](../anti-ai-slop-audit/SKILL.md) to capture deterministic screenshots, audit them against Anti-AI-Slop invariants, and produce an illustrated carousel report with alignment questions.
+
 Check the project’s maintenance instructions before changing dependencies. A design review or skill update grants no deployment or access permissions.
