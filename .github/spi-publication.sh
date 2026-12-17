@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Source only from the trusted marketplace checkout. All predicates fail closed.
 candidate() {
   [[ $1 == "Helms-AI/$2" && $2 =~ ^harness-spi(-architect|-registry)?$ ]] &&

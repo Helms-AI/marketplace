@@ -56,5 +56,5 @@ for (const f of [versionFile, ...packages].filter(Boolean)) {
 git("add", ...files);
 git("commit", "--quiet", "-m", `chore(release): ${next}`);
 git("tag", "-a", next, "-m", next);
-git("push", "--quiet", "--follow-tags");
+git("push", "--atomic", "--quiet", "origin", "HEAD", `refs/tags/${next}`);
 console.log(`released ${next}`);
