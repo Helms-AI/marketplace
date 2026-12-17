@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sculta 3D Modeling"
+  short_description: "Build, inspect and export 3D assemblies with Sculta"
+  default_prompt: "Use $sculta-3d-modeling to make a miniature radio with an adjustable tuning dial and export a GLB and PNG."

@@ -16,6 +16,11 @@
       "name": "rulebook",
       "source": "plugins/rulebook",
       "description": "Manage shared rules and policies across coding clients."
+    },
+    {
+      "name": "sculta-3d-modeling",
+      "source": "plugins/sculta-3d-modeling",
+      "description": "Model 3D parts in Sculta, inspect geometry and export meshes or Blender scenes."
     }
   ]
 }

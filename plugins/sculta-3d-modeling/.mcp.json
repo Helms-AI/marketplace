@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "sculta-3d-modeling": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/sculta-3d-modeling/scripts/sculta.mts",
+        "mcp"
+      ]
+    }
+  }
+}

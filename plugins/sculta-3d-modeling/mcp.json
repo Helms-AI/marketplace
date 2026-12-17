@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "sculta-3d-modeling": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/skills/sculta-3d-modeling/scripts/sculta.mts",
+        "mcp"
+      ]
+    }
+  }
+}
