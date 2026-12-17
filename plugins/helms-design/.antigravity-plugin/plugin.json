@@ -2,7 +2,7 @@
   "name": "helms-design",
   "displayName": "Helms Design",
   "logo": "assets/icon.svg",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Build and review helms.ai, plugin sites such as Harness SPI, standalone project websites, and full-surface UI/UX audits with the Helms AI design system.",
   "author": "Helms AI",
   "repository": "https://github.com/Helms-AI/marketplace",
