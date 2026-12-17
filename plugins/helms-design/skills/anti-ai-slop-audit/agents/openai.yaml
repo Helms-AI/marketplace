@@ -1,0 +1,4 @@
+interface:
+  display_name: "Anti-AI-Slop Visual Audit"
+  short_description: "Screenshot every surface of an app and run an Anti-AI-Slop UX audit"
+  default_prompt: "Use $anti-ai-slop-audit to screenshot every reachable page, modal, and plugin surface in this project, audit them for UI/UX slop, and return an illustrated report with alignment questions."
