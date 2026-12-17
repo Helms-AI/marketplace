@@ -1,0 +1,82 @@
+name: Publish verified SPI packages
+on:
+  workflow_run:
+    workflows: [guard]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: SPI vendor PR number to recheck
+        required: true
+        type: number
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+  actions: write
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Helms-AI/marketplace' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'vendor/harness-spi-')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify publisher, source, guards and exact package before squash merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          EVENT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          source .github/spi-publication.sh
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+          meta=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          jq -e '.state=="open" and .head.repo.full_name==.base.repo.full_name and
+            .user.login=="helms-ai-marketplace-publisher[bot]"' <<<"$meta" >/dev/null
+          branch=$(jq -r .head.ref <<<"$meta")
+          [[ $branch =~ ^vendor/(harness-spi(-architect|-registry)?)-([0-9.]+)$ ]]
+          plugin=${BASH_REMATCH[1]}
+          version=${BASH_REMATCH[3]}
+          head=$(jq -r .head.sha <<<"$meta")
+          [[ -z $EVENT_SHA || $EVENT_SHA == "$head" ]]
+          old=$(jq -er .version "plugins/$plugin/.claude-plugin/plugin.json")
+          body=$(jq -r .body <<<"$meta")
+          run=$(grep -oE 'https://github.com/Helms-AI/[a-z-]+/actions/runs/[0-9]+' <<<"$body")
+          [[ $run == "https://github.com/Helms-AI/$plugin/actions/runs/"* ]]
+          candidate "Helms-AI/$plugin" "$plugin" "$old" "$version"
+          sha=$(curl -fsS "https://api.github.com/repos/Helms-AI/$plugin/actions/runs/${run##*/}" |
+            jq -er 'select(.name=="vendor" and .head_branch=="main" and
+              (.event=="push" or .event=="workflow_dispatch")) | .head_sha')
+          # The following notification job waits for us. Check the producer job itself.
+          for _ in {1..12}; do
+            result=$(curl -fsS "https://api.github.com/repos/Helms-AI/$plugin/actions/runs/${run##*/}/jobs" |
+              jq -r '.jobs[] | select(.name=="vendor / vendor") | .conclusion')
+            [[ $result == null ]] || break
+            sleep 5
+          done
+          [[ $result == success ]]
+          verify_payload "$plugin" "$version" "$sha" HEAD "$head"
+          for _ in {1..6}; do
+            pr=$(gh pr view "$PR" --json state,isDraft,baseRefName,headRefOid,mergeStateStatus,reviewDecision,reviews,statusCheckRollup)
+            if [[ $(jq -r .mergeStateStatus <<<"$pr") == CLEAN ]]; then break; fi
+            sleep 5
+          done
+          ready "$pr" "$(jq .statusCheckRollup <<<"$pr")" "$head"
+          kind=feat
+          if [[ ${version%.*} == "${old%.*}" ]]; then kind=fix; fi
+          gh pr merge "$PR" --squash --match-head-commit "$head" --subject "$kind: deploy $plugin $version (#$PR)" \
+            --body "Verified Helms-AI/$plugin@$sha from $run"
+          # Merges with GITHUB_TOKEN do not trigger push workflows.
+          gh workflow run release.yml --ref main

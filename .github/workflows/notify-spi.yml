@@ -1,0 +1,77 @@
+name: Notify SPI consumers
+on:
+  workflow_call:
+    secrets:
+      site-app-key:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'Helms-AI/harness-spi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: verify
+        name: Wait for the tagged marketplace copy of this revision
+        run: |
+          version=$(jq -er 'select(.name=="harness-spi") | .version' .claude-plugin/plugin.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Ignore documentation and dependency changes that retain the published version.
+          git clone -q --depth=1 https://github.com/Helms-AI/marketplace.git "$RUNNER_TEMP/catalog"
+          cd "$RUNNER_TEMP/catalog"
+          marker=plugins/harness-spi/.vendored-from
+          for _ in {1..40}; do
+            git fetch -q --depth=1 origin main
+            current=$(git show "FETCH_HEAD:$marker")
+            if [[ "$current" == "v$version "* && "$current" != "v$version ${GITHUB_SHA:0:7}" ]]; then
+              echo "Version already published at another revision. No notification."
+              exit 0
+            fi
+            tag=$(git show FETCH_HEAD:.claude-plugin/marketplace.json | jq -er '.metadata.version')
+            [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            if [[ "$current" == "v$version ${GITHUB_SHA:0:7}" ]] &&
+               git fetch -q --depth=1 origin "refs/tags/v$tag" &&
+               [[ "$(git show "FETCH_HEAD:$marker")" == "$current" ]] &&
+               git show FETCH_HEAD:plugins/harness-spi/.claude-plugin/plugin.json |
+                 jq -e --arg v "$version" '.name=="harness-spi" and .version==$v'; then
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::No verified marketplace release. Consumers will reconcile on schedule."
+          exit 1
+
+  notify:
+    needs: verify
+    if: needs.verify.outputs.version != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        consumer: [harness-spi-architect, harness-spi-registry]
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        id: app
+        with:
+          client-id: Iv23likTK8TV55XKzwy1
+          private-key: ${{ secrets.site-app-key }}
+          owner: Helms-AI
+          repositories: ${{ matrix.consumer }}
+          permission-contents: write
+      - name: Request reconciliation
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          CONSUMER: ${{ matrix.consumer }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          gh api -X POST "repos/Helms-AI/$CONSUMER/dispatches" -f event_type=harness-spi-published \
+            -f "client_payload[version]=$VERSION" -f "client_payload[revision]=$GITHUB_SHA"

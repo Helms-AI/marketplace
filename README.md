@@ -145,3 +145,22 @@ After a merge to `main`, [release.yml](.github/workflows/release.yml) runs the b
 The script includes any hand-written `[Unreleased]` notes in `CHANGELOG.md`, updates the catalog's `metadata.version`, commits, tags and pushes. Preview with `node scripts/bump.mjs --dry-run`.
 
 [guard.yml](.github/workflows/guard.yml) runs gitleaks and checks that each contribution is suitable for this public repository.
+
+### Publish Harness SPI and its consumers
+
+The publisher accepts new versions of `harness-spi`, `harness-spi-architect` and
+`harness-spi-registry` from the marketplace publisher App. After guard succeeds,
+`publish-spi.yml` checks the upstream vendor job, compares the Git paths, modes
+and object IDs with the source commit’s vendor.json, and checks the current
+PR head, reviews and checks. Only the expected plugin directory may change.
+It squash-merges the verified head and dispatches the existing release workflow.
+If a review or a late check delayed publication, run **Publish verified SPI
+packages** with the open PR number. After a merge, retry **release** directly
+if necessary.
+
+Harness SPI calls `notify-spi.yml` after its vendor job. Once the tagged catalog
+contains the matching version and commit, the workflow sends
+`harness-spi-published` to Architect and Registry with the version and full
+revision. It uses the caller’s site App key to mint a separate token for each
+consumer. Consumers reconcile their own runtime locks and npm dependencies.
+A missed notification can be recovered through their scheduled or manual sync.
