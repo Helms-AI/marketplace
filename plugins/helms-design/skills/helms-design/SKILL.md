@@ -1,6 +1,6 @@
 ---
 name: helms-design
-description: Apply or audit the Helms AI design system. Find approved logos, illustrations and interactive heroes, or use them as inspiration for new designs. Use for helms.ai, plugin and project sites, apps and consoles.
+description: Apply or audit the Helms AI design system. Find approved logos, mascot artwork for Pilot, illustrations and interactive heroes, or use them as inspiration for new designs. Use for helms.ai, plugin and project sites, apps and consoles.
 ---
 
 # Helms AI design system
@@ -20,6 +20,8 @@ For product sites, give the hero a visible orange signal at rest and connect mot
 ## Find approved artwork
 
 For logos, characters, backgrounds, social cards or motion, use the [asset discovery guide](references/design-assets.md). With access, search `Helms-AI/design-assets` on GitHub or the local clone at `~/GitHub/helms-ai/design-assets`. Start with the visual index and `manifest.json`. Look up an existing product by slug or find inspiration by subject and interaction. Without private access, use the target checkout and the public examples in the guide.
+
+Pilot is the permanent Helms AI mascot and represents Ryan Helms personally. Always include him in the [full cast](references/design-assets.md#helms-ai-cast) alongside Pi, Claude, Codex, Gemini and Grok, the five harnesses. Never give Pilot a harness or agent role. In `manifest.json`, use `shared.cast` for the full roster and `shared.homepage` for the five harnesses. Find Pilot’s artwork under `shared/pilot/`.
 
 ## Before implementation
 
