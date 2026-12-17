@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-17
+
+### Added
+
+- deploy harness-spi-architect 0.6.0 (#206) (7fb28d9)
+  Vendor the tested and strict-validated Architect package from Helms-AI/harness-spi-architect@91ac95c.
+
 ## [2.7.0] - 2026-12-17
 
 ### Added
