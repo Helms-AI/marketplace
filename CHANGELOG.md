@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.9.5] - 2026-12-17
+
+### Fixed
+
+- deploy harness-spi-architect 0.7.1 (#213) (1aa26e1)
+  Verified Helms-AI/harness-spi-architect@2c8023581ba444f636ea2898dc00182d20a3aab0 from https://github.com/Helms-AI/harness-spi-architect/actions/runs/50144629150
+
 ## [2.9.4] - 2026-12-17
 
 ### Fixed

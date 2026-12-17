@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Helms AI plugins for agent coordination, routing, MCP Apps, development tools, rules and website design.",
-    "version": "2.9.4"
+    "version": "2.9.5"
   },
   "plugins": [
     {
