@@ -2,13 +2,14 @@
 
 ![One design system for Helms AI sites. A design board shows type, color swatches and layout guides.](assets/helms-design.png)
 
-Use the [Helms Design skill](skills/helms-design/SKILL.md) to build a site or review an existing page. It covers the main website, plugins and standalone project sites.
+Use the [Helms Design skill](skills/helms-design/SKILL.md) to build a site or review an existing page, or the [Anti-AI-Slop Visual Audit skill](skills/anti-ai-slop-audit/SKILL.md) to screenshot and critique every reachable screen of any app. It covers the main website, plugins, standalone project sites, and full-surface UI audits.
 
-| Site | Example request |
+| Site / Workflow | Example request |
 | --- | --- |
 | [helms.ai](https://helms.ai) | “Use Helms Design to review this homepage against the main site guide. Check the navigation, typography and spacing on desktop and mobile.” |
 | Plugin site | “Use Helms Design to build this plugin homepage using [Harness SPI](https://harness-spi.helms.ai) as the reference. Check how visitors find the installation instructions.” |
 | [Standalone project](skills/helms-design/references/project-site.md) | “Use Helms Design to show how this project works with a feature explorer or command walkthrough. Check keyboard access and reduced motion.” |
+| [Full-surface UX audit](skills/anti-ai-slop-audit/SKILL.md) | “Run the anti-ai-slop-audit skill across every page, modal, and plugin tab in this project and return an illustrated report with alignment questions.” |
 
 ## Install
 

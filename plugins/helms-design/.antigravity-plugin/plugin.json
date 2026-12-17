@@ -2,14 +2,15 @@
   "name": "helms-design",
   "displayName": "Helms Design",
   "logo": "assets/icon.svg",
-  "version": "1.2.0",
-  "description": "Build and review helms.ai, plugin sites such as Harness SPI and standalone project websites with the Helms AI design system.",
+  "version": "1.3.0",
+  "description": "Build and review helms.ai, plugin sites such as Harness SPI, standalone project websites, and full-surface UI/UX audits with the Helms AI design system.",
   "author": "Helms AI",
   "repository": "https://github.com/Helms-AI/marketplace",
   "homepage": "https://helms.ai",
   "suggestedPrompts": [
     "Review this helms.ai page against the main site design guide.",
     "Use the Harness SPI plugin site as a reference for this plugin homepage.",
-    "Design a standalone project homepage with a keyboard-accessible feature explorer."
+    "Design a standalone project homepage with a keyboard-accessible feature explorer.",
+    "Run a full-surface Anti-AI-Slop visual audit across every reachable page, modal, and plugin tab in this project."
   ]
 }
