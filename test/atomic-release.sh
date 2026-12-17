@@ -7,6 +7,7 @@ export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
 git init -q --bare -b main "$fixture/remote"
 git init -q -b main "$fixture/client"
 mkdir "$fixture/client/scripts" "$fixture/bin"
+source_file="$PWD/scripts/bump.mjs"
 cp scripts/bump.mjs "$fixture/client/scripts/"
 cat > "$fixture/bin/npx" <<'CLI'
 #!/usr/bin/env bash
@@ -37,3 +38,10 @@ cd "$fixture/retry"
 node scripts/bump.mjs
 git --git-dir="$fixture/remote" diff --exit-code main v1.0.1
 test "$(git --git-dir="$fixture/remote" show main:VERSION)" = 1.0.1
+
+if [[ -n ${MARKETPLACE_COPIES:-} ]]; then
+  for copy in client retry; do
+    cmp "$fixture/$copy/scripts/bump.mjs" "$source_file"
+    printf '%s/scripts/bump.mjs\n' "$(cd "$fixture/$copy" && pwd -P)" >> "$MARKETPLACE_COPIES"
+  done
+fi

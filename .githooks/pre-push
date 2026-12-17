@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# The release workflow already tested the exact merge before writing the bot commits.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then exit 0; fi
+unset $(git rev-parse --local-env-vars)
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+while read -r local_ref oid remote_ref remote_oid; do
+  [[ $remote_ref == refs/heads/* && $local_ref != '(delete)' ]] || continue
+  # Uncommitted tests and generated files must never satisfy the gate for a push.
+  base=$(git rev-parse --verify 'origin/main^{commit}')
+  git clone -q --shared --no-checkout . "$scratch/tree"
+  (
+    cd "$scratch/tree"
+    git checkout -q --detach "$oid"
+    npm ci --prefix test --ignore-scripts --no-audit --no-fund --prefer-offline
+    COVERAGE_BASE="$base" npm --prefix test run coverage
+  ) </dev/null
+  rm -rf "$scratch/tree"
+done

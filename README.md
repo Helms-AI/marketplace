@@ -164,3 +164,22 @@ contains the matching version and commit, the workflow sends
 revision. It uses the caller’s site App key to mint a separate token for each
 consumer. Consumers reconcile their own runtime locks and npm dependencies.
 A missed notification can be recovered through their scheduled or manual sync.
+
+## Coverage and local checks
+
+Use Node 24, Git, Bash and jq. Enable the repository hooks once per clone and run the same regression gate as CI from the repository root.
+
+```bash
+git config core.hooksPath .githooks
+git fetch origin main
+npm ci --prefix test --ignore-scripts --no-audit --no-fund
+npm --prefix test run coverage
+```
+
+The local command includes uncommitted work and compares against the merge base with `origin/main`. Set `COVERAGE_BASE` to select a different base for a manual run. The pre-push hook tests each outgoing branch tip in a temporary clone. See `coverage/ratchet.json` for exact counts and `coverage/coverage-final.json` for file details.
+
+The gate runs Marketplace's Node and shell tests. V8 measures JavaScript and TypeScript sources, including vendored plugins, templates and files never loaded. It reports shell, Python, PowerShell, launchers and HTML as unmeasured. Those sources have no V8 counters. Changes to them still require overall improvement. Changed executable units are attributed to their start lines on the new side of the diff. Metrics without changed units are marked N/A.
+
+[.coverage-thresholds.json](.coverage-thresholds.json) stores policy and exact covered and total counts for lines, statements, functions and branches. Each applicable diff must reach 90%. Production changes must also improve each metric below 95% by the smaller of 0.5 percentage points and ten units divided by its new total. All other comparisons require non-regression. The gate compares fractions before rounding.
+
+The guard checks pull requests. The release workflow measures main again after merges, including automated SPI publication. Only successful measurements can promote a baseline. CI initializes a missing baseline on first use, rejects edits or removal of an existing policy, and commits only improvements before checking whether a version release is due.

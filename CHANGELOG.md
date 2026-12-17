@@ -7,6 +7,26 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.9.5] - 2026-12-17
+
+### Fixed
+
+- deploy harness-spi-architect 0.7.1 (#213) (1aa26e1)
+  Verified Helms-AI/harness-spi-architect@2c8023581ba444f636ea2898dc00182d20a3aab0 from https://github.com/Helms-AI/harness-spi-architect/actions/runs/50144629150
+
+## [2.9.4] - 2026-12-17
+
+### Fixed
+
+- deploy harness-spi-registry 0.2.3 (#212) (b6b1810)
+  Verified Helms-AI/harness-spi-registry@09a270539f771c847b166f2a1814303e7a8d909f from https://github.com/Helms-AI/harness-spi-registry/actions/runs/50144091962
+
+## [2.9.3] - 2026-12-17
+
+### Fixed
+
+- publish catalog tags atomically and preserve SPI guard results (#211) (5f5166e)
+
 ## [2.9.2] - 2026-12-17
 
 ### Fixed
