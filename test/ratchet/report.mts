@@ -9,6 +9,7 @@ import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { convert } from 'ast-v8-to-istanbul';
 import { parse } from '@babel/parser';
 import istanbul, { type CoverageMap } from 'istanbul-lib-coverage';
+import { vendoredPlugins } from './vendored.mts';
 
 
 export function production(path: string): boolean {
@@ -57,12 +58,15 @@ function profile(item: unknown): item is Profiler.ScriptCoverage {
 export async function aggregate(dir: string): Promise<CoverageMap> {
   const inventory = execFileSync('git', ['ls-files','--cached','--others','--exclude-standard','-z'],
     { encoding: 'utf8' }).split('\0');
-  const gaps = inventory.filter(outsideV8);
+  const vendored = vendoredPlugins(inventory);
+  const measured = inventory.filter(name => !vendored.owns(name));
+  console.log('Vendored plugins, tested in their own repositories:', [...vendored.roots].join(', '));
+  const gaps = measured.filter(outsideV8);
   console.warn('Lines, statements, functions and branches unavailable outside V8:', gaps.join(', '));
   const native = new Map<string, Profiler.ScriptCoverage[]>();
   const buckets = new Map<string, Profiler.ScriptCoverage[]>();
   const report = istanbul.createCoverageMap({});
-  for (const file of new Set(inventory.filter(production))) {
+  for (const file of new Set(measured.filter(production))) {
     const stat = lstatSync(file, { throwIfNoEntry: false });
     if (!stat) continue;
     assert(stat.isFile() && realpathSync(file) === resolve(file), 'Linked source ' + file);
