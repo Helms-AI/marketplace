@@ -47,6 +47,10 @@ on:
         description: Claude Code version that strict-validates the vendored copy
         type: string
         default: "2.1.339"
+      runs-on:
+        description: Runner as JSON, either a label string or an object with group and labels
+        type: string
+        default: '"ubuntu-latest"'
     secrets:
       app-private-key:
         description: Private key for the selected marketplace's publisher
@@ -57,7 +61,7 @@ on:
 
 jobs:
   vendor:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     env:
       NODE_AUTH_TOKEN: ${{ github.token }}
       HAS_APP_KEY: ${{ secrets.app-private-key != '' }}

@@ -126,6 +126,8 @@ The plugin repository builds and tests its own release. The shared workflow copi
 
 **Bump the plugin version for every published change.** [Claude Code refreshes cached plugins when their version changes](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version). Keep the release version in `.claude-plugin/plugin.json` and leave it out of the plugin's catalog entry. The marketplace's `metadata.version` tracks the catalog release separately.
 
+The job uses `ubuntu-latest`. A private repository can pass its own runner in the `runs-on` input as JSON, for example `'{"group":"my-group","labels":["self-hosted"]}'`.
+
 When the source version differs from `plugins/<name>/.vendored-from`, [vendor.yml](.github/workflows/vendor.yml) builds and tests the plugin. [scripts/vendor.mjs](scripts/vendor.mjs) keeps the source version in the copied manifest, checks it against the plan, writes the source version and commit to `.vendored-from` and strictly validates the finished copy before replacing the previous plugin. The legacy `keepVersion` setting has no effect. The workflow opens a pull request titled `feat: deploy <name> <version>` or `fix: deploy <name> <version>` for a patch.
 
 Run `node --test test/vendor.test.mjs` to verify the catalog, source markers and vendoring behavior. With Claude Code installed, run `claude plugin validate --strict .claude-plugin/marketplace.json` and `claude plugin validate --strict plugins/<name>` to check the catalog and a packaged plugin.

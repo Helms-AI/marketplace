@@ -142,3 +142,10 @@ test("plan drift, a changed build version or failed validation leave the previou
   assert.match(invoke(files, "vendor").stderr, /changed during build/);
   assertUnchanged();
 });
+
+test("vendor.yml defaults to GitHub-hosted Ubuntu and accepts another runner", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/vendor.yml", import.meta.url), "utf8");
+  const input = /^ {6}runs-on:\n(?: {8}.*\n)+/m.exec(workflow)?.[0] ?? "";
+  assert.match(input, /default: '"ubuntu-latest"'/);
+  assert.match(workflow, /^ {4}runs-on: \$\{\{ fromJSON\(inputs\.runs-on\) \}\}$/m);
+});
