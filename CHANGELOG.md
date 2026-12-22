@@ -7,6 +7,20 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-22
+
+### Added
+
+- deploy harness-spi-architect 0.8.0 (#218) (85c8b59)
+  Verified Helms-AI/harness-spi-architect@4a39774f99c7882ef119d8692b54c589244fbf84 from https://github.com/Helms-AI/harness-spi-architect/actions/runs/51098118487
+- deploy agent-bus 2.17.0 (#217) (8905082)
+  Vendors agent-bus 2.17.0 (was 2.14.1) from Helms-AI/agent-bus@0793073, built, tested and strict-validated by Helms-AI/agent-bus CI (https://github.com/Helms-AI/agent-bus/actions/runs/51095538249).
+
+### Maintenance
+
+- promote Marketplace coverage baseline (8366b50)
+- leave vendored plugins to their own test suites (#219) (d7dca59)
+
 ## [2.10.0] - 2026-12-17
 
 ### Added
