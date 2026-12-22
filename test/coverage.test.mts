@@ -76,11 +76,27 @@ test('diff uses new-side ranges, separate branch arms, and actual executable sta
 });
 
 import { production } from './ratchet/report.mts';
-test('inventory includes untouched vendor code, sources and templates', () => {
+test('inventory includes sources and templates, loaded or not', () => {
   for (const file of ['scripts/vendor.mjs', 'plugins/a/runtime/lib/spi.mts', 'plugins/b/templates/src/App.tsx', 'new.cjs'])
     assert.equal(production(file), true, file);
   for (const file of ['plugins/a/lib/types.d.mts', 'test/ratchet/run.mts', 'plugins/a/example.spec.ts', 'README.md'])
     assert.equal(production(file), false, file);
+});
+
+import { handEdits, vendoredPlugins } from './ratchet/vendored.mts';
+test('only a plugin with its own source marker is vendored', () => {
+  const vendored = vendoredPlugins([
+    'plugins/a/.vendored-from', 'plugins/a/scripts/run.mjs', 'plugins/b/scripts/run.mjs',
+    'plugins/b/nested/.vendored-from', '.vendored-from', 'scripts/vendor.mjs',
+  ]);
+  for (const file of ['plugins/a/scripts/run.mjs', 'plugins/a/run.sh']) assert.equal(vendored.owns(file), true, file);
+  for (const file of ['plugins/b/scripts/run.mjs', 'plugins/ab/run.mjs', 'plugins/a', 'scripts/vendor.mjs'])
+    assert.equal(vendored.owns(file), false, file);
+});
+test('a vendored plugin changes only together with its source marker', () => {
+  const vendored = vendoredPlugins(['plugins/a/.vendored-from', 'plugins/b/.vendored-from']);
+  assert.deepEqual(handEdits(vendored, ['plugins/a/.vendored-from', 'plugins/a/run.mjs', 'scripts/bump.mjs']), []);
+  assert.deepEqual(handEdits(vendored, ['plugins/a/.vendored-from', 'plugins/b/run.mjs']), ['plugins/b/run.mjs']);
 });
 
 import { outsideV8 } from './ratchet/report.mts';

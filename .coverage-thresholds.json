@@ -6,19 +6,19 @@
   "baseline": {
     "lines": {
       "covered": 196,
-      "total": 121487
+      "total": 204
     },
     "statements": {
       "covered": 225,
-      "total": 133374
+      "total": 259
     },
     "functions": {
       "covered": 26,
-      "total": 21830
+      "total": 27
     },
     "branches": {
       "covered": 138,
-      "total": 118509
+      "total": 195
     }
   }
 }
