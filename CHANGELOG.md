@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-17
+
+### Added
+
+- **helms-design:** include Pilot as Ryan Helms’ mascot in the full cast (#215) (d1a767c)
+
+### Maintenance
+
+- promote Marketplace coverage baseline (32ce1a9)
+- enforce Marketplace coverage and promote baselines on main (#214) (2d84b3d)
+
 ## [2.9.5] - 2026-12-17
 
 ### Fixed
