@@ -6,6 +6,7 @@ import type { CoverageMap } from 'istanbul-lib-coverage';
 import { evaluate, measure, metrics, policy, promote, type Metrics, type Policy } from './policy.mts';
 import { changedCounts, hunks } from './diff.mts';
 import { outsideV8, production } from './report.mts';
+import { handEdits, vendoredPlugins } from './vendored.mts';
 
 const file = '.coverage-thresholds.json';
 function git(...args: string[]): string {
@@ -24,8 +25,12 @@ interface Comparison {
 export function compare(map: CoverageMap, base: string): Comparison {
   const changed = git('diff', '--no-renames', '--name-only', '-z', base, '--').split('\0');
   const fresh = new Set(git('ls-files', '--others', '--exclude-standard', '-z').split('\0'));
-  const productionFiles = [...new Set([...changed, ...fresh])].filter(
-    name => production(name) || (outsideV8(name) && !name.startsWith('.githooks/'))
+  const touched = [...new Set([...changed, ...fresh])];
+  const vendored = vendoredPlugins(git('ls-files', '--cached', '--others', '--exclude-standard', '-z').split('\0'));
+  const edited = handEdits(vendored, touched);
+  assert(!edited.length, 'Change vendored plugins in their source repository: ' + edited.join(', '));
+  const productionFiles = touched.filter(
+    name => !vendored.owns(name) && (production(name) || (outsideV8(name) && !name.startsWith('.githooks/')))
   );
   const counts: Metrics[] = [];
   const inventory = new Map(map.files().map((path) => [relative(process.cwd(), path), path]));
