@@ -748,7 +748,7 @@ export function registerSpiProviderDescriptor(descriptor, { env = process.env } 
 /**
  * Build and register agent-bus's SPI provider descriptors (agent-messaging@1, context-provider@1, policy-guard@1, dlp-sanitizer@0.1).
  */
-export function registerAgentBusSpiProviders({ env = process.env, pluginRoot, trustedBinary = null, version = "2.14.1" } = {}) {
+export function registerAgentBusSpiProviders({ env = process.env, pluginRoot, trustedBinary = null, version = "2.17.0" } = {}) {
   if (!canWriteGlobalSpiRegistry(env)) {
     return { ok: false, skipped: true, files: [] };
   }
@@ -825,7 +825,7 @@ export function registerAgentBusSpiProviders({ env = process.env, pluginRoot, tr
       stage: "dlp",
       features: ["evaluate-command", "evaluate-network", "evaluate-file-write"],
       transport: "exec",
-      exec: { ...launch, timeoutMs: 2500 },
+      exec: { ...launch, timeoutMs: 10000 },
       health: { mode: "file-exists", path: healthPath },
       metadata: { registeredBy: `Helms-AI/agent-bus@${version}` },
     },
@@ -839,7 +839,7 @@ export function registerAgentBusSpiProviders({ env = process.env, pluginRoot, tr
       stage: "dlp",
       features: ["scan-payload", "redact-payload"],
       transport: "exec",
-      exec: { ...launch, timeoutMs: 2500 },
+      exec: { ...launch, timeoutMs: 10000 },
       health: { mode: "file-exists", path: healthPath },
       metadata: { registeredBy: `Helms-AI/agent-bus@${version}` },
     },
