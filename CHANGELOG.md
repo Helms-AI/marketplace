@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-24
+
+### Added
+
+- deploy harness-spi 0.17.0 (#222) (b3400ce)
+  Verified Helms-AI/harness-spi@9902448bc9fc25e9e0a09847b2c346f5fe8f3b93 from https://github.com/Helms-AI/harness-spi/actions/runs/51553918029
+
+### Maintenance
+
+- let private callers choose the vendor workflow's runner (#221) (95603ca)
+
 ## [2.11.1] - 2026-12-22
 
 ### Fixed
