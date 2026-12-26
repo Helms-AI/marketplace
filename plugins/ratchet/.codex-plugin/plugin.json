@@ -1,0 +1,17 @@
+{
+  "name": "ratchet",
+  "version": "0.1.0",
+  "description": "Universal cross-harness coordinator, swarm, and monotonic ratchet engine for incremental codebase migrations and architectural cleanup.",
+  "author": {
+    "name": "Helms-AI",
+    "url": "https://github.com/Helms-AI/ratchet"
+  },
+  "repository": "https://github.com/Helms-AI/ratchet",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Ratchet",
+    "shortDescription": "Universal cross-harness coordinator, swarm, and monotonic ratchet engine",
+    "developerName": "Helms-AI"
+  }
+}

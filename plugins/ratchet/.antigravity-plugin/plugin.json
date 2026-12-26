@@ -1,0 +1,12 @@
+{
+  "name": "ratchet",
+  "displayName": "Ratchet",
+  "version": "0.1.0",
+  "description": "Universal cross-harness coordinator, swarm, and monotonic ratchet engine for incremental codebase migrations and architectural cleanup.",
+  "author": "Helms-AI",
+  "repository": "https://github.com/Helms-AI/ratchet",
+  "homepage": "https://ratchet.helms.ai",
+  "skills": [
+    "./skills"
+  ]
+}
