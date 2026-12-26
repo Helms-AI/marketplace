@@ -92,6 +92,11 @@
       "name": "sculta-3d-modeling",
       "source": "./plugins/sculta-3d-modeling",
       "description": "Build editable 3D models with Sculta, check geometry, preview assemblies and export meshes or Blender scenes."
+    },
+    {
+      "name": "ratchet",
+      "source": "./plugins/ratchet",
+      "description": "Universal cross-harness coordinator, swarm, and monotonic ratchet engine for incremental codebase migrations and architectural cleanup."
     }
   ]
 }
