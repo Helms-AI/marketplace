@@ -13,6 +13,8 @@ Run the bundled CLI from the plugin directory.
 ./runtime/ferro-desktop find --app "$app" --window-id "$window" --role checkbox
 ~~~
 
+For repeated labels, find a named group and pass its reference to `find --root "$section" --role link` or `snapshot --root "$section" --include-bounds`. MCP uses `root` in place of `app` and `window_id`. Named groups are read-only.
+
 For a standalone MCP client, launch the absolute path to runtime/ferro-desktop with the argument mcp and use stdio. The MCP server runs with its host’s permissions. Only connect trusted clients. Accessibility access is needed for control operations. Screen Recording access can affect window title availability. No command requests grants.
 
 Use the same --session NAME on both processes for a deliberate CLI and MCP handoff. Named sessions and CLI snapshots use a per-user reference cache with 15-minute expiry. A session name is not an authorization credential. Check the outcome before retrying an action.
