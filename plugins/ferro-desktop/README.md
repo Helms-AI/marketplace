@@ -1,0 +1,20 @@
+# Ferro Desktop
+
+Use native accessibility to inspect Mac applications, search accessible web pages and act on selected controls. The current runtime requires Apple Silicon and a logged-in macOS session. The universal plugin includes manifests for Claude Code, Codex, Cursor, Antigravity and Agent Plugins clients. No runtime download or compiler is required.
+
+Install with `/plugin install ferro-desktop --marketplace Helms-AI/marketplace` in Claude Code, or use `codex plugin add ferro-desktop@helms-ai` after registering that marketplace in Codex.
+
+Run the bundled CLI from the plugin directory.
+
+~~~sh
+./runtime/ferro-desktop version
+./runtime/ferro-desktop permissions
+./runtime/ferro-desktop list-windows --app "$app"
+./runtime/ferro-desktop find --app "$app" --window-id "$window" --role checkbox
+~~~
+
+For a standalone MCP client, launch the absolute path to runtime/ferro-desktop with the argument mcp and use stdio. The MCP server runs with its host’s permissions. Only connect trusted clients. Accessibility access is needed for control operations. Screen Recording access can affect window title availability. No command requests grants.
+
+Use the same --session NAME on both processes for a deliberate CLI and MCP handoff. Named sessions and CLI snapshots use a per-user reference cache with 15-minute expiry. A session name is not an authorization credential. Check the outcome before retrying an action.
+
+This is an early macOS build. WebKit fixture tests exercise form submission and navigation. Other browsers and providers still require verification. See the [source and full command table](https://github.com/Helms-AI/ferro-desktop) and [parity inventory](https://github.com/Helms-AI/ferro-desktop/blob/main/docs/parity.md).
