@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ferro-desktop": {
+      "command": "/usr/bin/env",
+      "args": [
+        "${PLUGIN_ROOT}/runtime/ferro-desktop",
+        "mcp"
+      ]
+    }
+  }
+}
