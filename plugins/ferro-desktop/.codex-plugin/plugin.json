@@ -1,0 +1,21 @@
+{
+  "name": "ferro-desktop",
+  "version": "0.1.0",
+  "description": "Inspect and operate desktop and web controls through macOS accessibility on Apple Silicon. Includes the Ferro CLI and a local MCP server.",
+  "author": {
+    "name": "Helms AI"
+  },
+  "repository": "https://github.com/Helms-AI/ferro-desktop",
+  "homepage": "https://github.com/Helms-AI/ferro-desktop",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Ferro Desktop",
+    "shortDescription": "Inspect and operate Mac apps through accessibility",
+    "developerName": "Helms AI",
+    "defaultPrompt": [
+      "Check desktop permissions without requesting access.",
+      "Inspect the controls in a specific app window."
+    ]
+  }
+}

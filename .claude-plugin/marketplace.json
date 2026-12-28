@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Helms AI plugins for agent coordination, routing, MCP Apps, development tools, rules and website design.",
-    "version": "2.13.0"
+    "version": "2.14.0"
   },
   "plugins": [
     {
@@ -97,6 +97,11 @@
       "name": "ratchet",
       "source": "./plugins/ratchet",
       "description": "Universal cross-harness coordinator, swarm, and monotonic ratchet engine for incremental codebase migrations and architectural cleanup."
+    },
+    {
+      "name": "ferro-desktop",
+      "source": "./plugins/ferro-desktop",
+      "description": "Inspect and operate desktop and web controls through macOS accessibility on Apple Silicon. Includes the Ferro CLI and a local MCP server."
     }
   ]
 }

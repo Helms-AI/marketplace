@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-26
+
+### Added
+
+- deploy ratchet 0.1.0 (#227) (71ee93e)
+  Vendors ratchet 0.1.0 (was nothing) from Helms-AI/ratchet@6a255fa, built, tested and strict-validated by Helms-AI/ratchet CI (https://github.com/Helms-AI/ratchet/actions/runs/51891690275).
+
 ## [2.13.0] - 2026-12-24
 
 ### Added
