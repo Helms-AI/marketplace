@@ -18,3 +18,5 @@ For a standalone MCP client, launch the absolute path to runtime/ferro-desktop w
 Use the same --session NAME on both processes for a deliberate CLI and MCP handoff. Named sessions and CLI snapshots use a per-user reference cache with 15-minute expiry. A session name is not an authorization credential. Check the outcome before retrying an action.
 
 This is an early macOS build. WebKit fixture tests exercise form submission and navigation. Other browsers and providers still require verification. See the [source and full command table](https://github.com/Helms-AI/ferro-desktop) and [parity inventory](https://github.com/Helms-AI/ferro-desktop/blob/main/docs/parity.md).
+
+For Cua-style window discovery use `list_windows` with a positive `pid` or an `app` filter and optional `on_screen_only`. Without filters it can disclose titles across applications. The current compatibility profile exposes this read operation only. Use `desktop_list_windows` for the qualified window IDs used by other Ferro tools.
