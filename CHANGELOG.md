@@ -7,6 +7,14 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-28
+
+### Added
+
+- register Ferro Desktop in the Cursor catalog and plugin directory (98d7db1)
+- deploy ferro-desktop 0.1.0 (48198d3)
+  Vendors ferro-desktop 0.1.0 (was nothing) from Helms-AI/ferro-desktop@37241e1, built, tested and strict-validated by Helms-AI/ferro-desktop CI (https://github.com/Helms-AI/ferro-desktop/actions/runs/52399140541).
+
 ## [2.14.0] - 2026-12-26
 
 ### Added
