@@ -25,4 +25,4 @@ For Cua-style window discovery use `list_windows` with a positive `pid` or an `a
 
 Use `./runtime/ferro-desktop list-displays` for active displays in points. For the main display or pointer position, pass `{"metadata_only":"display"}` or `{"metadata_only":"pointer"}` to `get_desktop_state`. These calls take no screenshot.
 
-Native macOS arm64 clients can include `include/agent_desktop.h` and link `runtime/libferro_desktop.dylib` with the runtime directory in their runpath. The embedded subset covers version, adapter lifetime, thread-local errors and display lists. Free the list after reading its borrowed records.
+Native macOS arm64 clients can include `include/agent_desktop.h` and link `runtime/libferro_desktop.dylib` with the runtime directory in their runpath. The embedded subset covers version, adapter lifetime, thread-local errors, display lists and PNG captures. Release image buffers with `ad_image_buffer_free`. Free the list after reading its borrowed records.
