@@ -22,3 +22,7 @@ Use the same --session NAME on both processes for a deliberate CLI and MCP hando
 This is an early macOS build. WebKit fixture tests exercise form submission and navigation. Other browsers and providers still require verification. See the [source and full command table](https://github.com/Helms-AI/ferro-desktop) and [parity inventory](https://github.com/Helms-AI/ferro-desktop/blob/main/docs/parity.md).
 
 For Cua-style window discovery use `list_windows` with a positive `pid` or an `app` filter and optional `on_screen_only`. Without filters it can disclose titles across applications. For Cua-style installed and running app discovery, use `list_apps` or `./runtime/ferro-desktop call list_apps '{}'`. This lists application paths across the desktop. Use `desktop_list_apps` with an app filter for narrower running-app queries. Use `desktop_list_windows` for the qualified window IDs used by other Ferro tools.
+
+Use `./runtime/ferro-desktop list-displays` for active displays in points. For the main display or pointer position, pass `{"metadata_only":"display"}` or `{"metadata_only":"pointer"}` to `get_desktop_state`. These calls take no screenshot.
+
+Native macOS arm64 clients can include `include/agent_desktop.h` and link `runtime/libferro_desktop.dylib` with the runtime directory in their runpath. The embedded subset covers version, adapter lifetime, thread-local errors and display lists. Free the list after reading its borrowed records.
