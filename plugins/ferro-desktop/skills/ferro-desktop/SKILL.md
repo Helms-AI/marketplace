@@ -104,12 +104,19 @@ Add `--count 0` to wait for absence. Use `--window TITLE` instead of
 with `app`, one of `text` and `window`, optional `timeout` and an optional
 exact `count` for text. A successful text wait replaces session references,
 even for zero matches. Use a non-null `data.ref` from the new snapshot.
-Timeout leaves the previous snapshot in place. Menu and surface
-waits are currently macOS-only.
+Timeout leaves the previous snapshot in place.
+
+To check current state, use `wait --app NAME --menu --timeout 3000`
+or `--menu-closed`. In MCP pass `menu: true` or `menu_closed: true` to
+`desktop_wait`. Prefer an explicit app to avoid ambiguity about focus.
+To observe a change, start `wait --app NAME --event surface-appeared`
+or `--event surface-dismissed` before the action. Inspect
+`data.event.surface` for `menu` or `sheet`. An existing dialog does
+not count as a new appearance. A closed menu does not imply a closed dialog.
 
 Start an event wait before the change. For example, run
 `wait --event window-opened --app NAME --window "Export" --timeout 5000`.
-The five shared events are `app-launched`, `app-terminated`, `window-opened`,
+Other shared events are `app-launched`, `app-terminated`, `window-opened`,
 `window-closed` and `focus-changed`. In MCP pass `event`, optional `app`
 and `timeout` to `desktop_wait`. Window and focus events also accept
 `window_id` and an exact `window` title. Check `data.target_unresolved`
