@@ -103,6 +103,22 @@ physical pixel bounds and scale (effective DPI divided by 96). Origins
 can be negative. Refresh the list after a monitor or scale change.
 The command reads geometry without capturing the screen.
 
+On macOS, use `--headed` before `click`, `focus`, `set-value` or `scroll-to`
+for a visible demonstration. A blue outline and cursor halo mark the
+target for at least five seconds. The command waits for that interval.
+Web content uses the page bounds clipped to its window. A covered window
+stays behind other apps. Feedback requires visible bounds and a main-thread
+AppKit host. Background actions keep their short indicator.
+
+To point out controls without opening them, take one snapshot of the
+intended window and pass 1 to 32 visible references in order. For example,
+run `ferro-desktop --session tour --headed highlight "$FIRST" "$SECOND"`.
+With `--headed mcp`, call `desktop_highlight` with `ref_ids` as a string
+array. The halo visits one target per second inside one continuous border.
+Short sequences hold the last target until five seconds have elapsed.
+Allow extra time for accessibility resolution. Highlighting sends no
+clicks, key events or scrolls and leaves the physical pointer alone.
+
 On macOS, use `scroll-to REF --timeout-ms 3000` or call
 `desktop_scroll_to` with `ref_id` and optional `timeout_ms` in the same
 session as the snapshot. The preflight budget defaults to 5000 ms.
