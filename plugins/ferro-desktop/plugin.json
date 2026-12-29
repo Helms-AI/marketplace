@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ferro-desktop",
-  "version": "0.20.0",
-  "description": "Inspect and operate desktop and web controls through macOS accessibility on Apple Silicon. Includes the Ferro CLI and a local MCP server.",
+  "version": "0.21.0",
+  "description": "Inspect and operate accessible controls on Apple Silicon Macs and Linux ARM64. Includes a CLI and local MCP server. Linux support is experimental.",
   "author": {
     "name": "Helms AI"
   },
@@ -12,7 +12,7 @@
     "com.openai": {
       "interface": {
         "displayName": "Ferro Desktop",
-        "shortDescription": "Inspect and operate Mac apps through accessibility",
+        "shortDescription": "Inspect accessible controls on macOS and Linux",
         "developerName": "Helms AI",
         "defaultPrompt": [
           "Check desktop permissions without requesting access.",

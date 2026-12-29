@@ -1,10 +1,12 @@
 # Ferro Desktop
 
-Use native accessibility to inspect Mac applications, search accessible web pages and act on selected controls. The current runtime requires Apple Silicon and a logged-in macOS session. The universal plugin includes manifests for Claude Code, Codex, Cursor, Antigravity and Agent Plugins clients. No runtime download or compiler is required.
+Use native accessibility to inspect Mac applications, search accessible web pages and act on selected controls. The launcher supports Apple Silicon Macs and experimental Linux ARM64 desktops. The universal plugin includes manifests for Claude Code, Codex, Cursor, Antigravity and Agent Plugins clients. No runtime download or compiler is required.
 
 Install with `/plugin install ferro-desktop --marketplace Helms-AI/marketplace` in Claude Code, or use `codex plugin add ferro-desktop@helms-ai` after registering that marketplace in Codex.
 
-Run the bundled CLI from the plugin directory.
+On Linux ARM64, use a logged-in desktop with AT-SPI 2, GLib and GObject. Run `./runtime/ferro-desktop help --json` to inspect the supported schemas. Search with list-apps and snapshot an exact single-window app. Only MCP can act on Linux. Use desktop_snapshot and desktop_click in the same connection. A newer snapshot replaces earlier targets.
+
+The remaining examples apply to macOS. Run the bundled CLI from the plugin directory.
 
 ~~~sh
 ./runtime/ferro-desktop --help
