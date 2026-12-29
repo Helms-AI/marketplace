@@ -146,6 +146,16 @@ or start `--headed mcp` only with permission to activate it. Refresh
 bounds after scrolling and inspect the page before retrying an uncertain
 delivery.
 
+On Linux X11, start `--headed mcp` with permission to show the blue
+screen rim throughout the session, including idle time. For authorized
+physical movement, call `desktop_mouse_move` with `xy` as a string or run
+`--headed mouse-move --xy 420,300`. Use X11 root pixels. The pointer and
+halo glide together. Check the verified whole-pixel position at `data.x`
+and `data.y`. A button press, unexpected motion or a modifier can interrupt
+the glide. Do not automatically retry interrupted input. The CLI holds
+the glow for at least five seconds. Requires XTEST and Shape 1.1 with
+24-bit color. Wayland physical input is unsupported.
+
 On Linux X11, prefer `scroll-to` to reveal a specific control through AT-SPI.
 For physical wheel input, confirm that the intended viewport is active,
 uncovered and advertises `Scroll`. Use the same session to find a
