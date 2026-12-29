@@ -15,7 +15,24 @@ typedef enum AdResult {
     AD_RESULT_ERR_INTERNAL = -12,
     AD_RESULT_ERR_APP_UNRESPONSIVE = -16
 } AdResult;
+/* The implemented subset uses agent-desktop ABI major 7 layouts.
+ * Check for each optional symbol before use. */
+#define AD_ABI_VERSION_MAJOR 7
+uint32_t ad_abi_version(void);
+AdResult ad_init(uint32_t expected_major);
 struct AdAdapter;
+struct AdAppList;
+struct AdExactWindowList;
+typedef struct AdAppInfo {
+    const char *name;
+    uint32_t pid;
+    const char *bundle_id;
+} AdAppInfo;
+/* List entries and their strings are borrowed until the corresponding free. */
+AdResult ad_list_apps(const struct AdAdapter *adapter, struct AdAppList **out);
+uint32_t ad_app_list_count(const struct AdAppList *list);
+const struct AdAppInfo *ad_app_list_get(const struct AdAppList *list, uint32_t index);
+void ad_app_list_free(struct AdAppList *list);
 struct AdDisplayList;
 typedef struct AdRect { double x, y, width, height; } AdRect;
 #define AD_DISPLAY_INFO_VERSION 1
@@ -43,6 +60,11 @@ typedef struct AdExactWindowInfo {
     const char *process_instance;
     bool accessible;
 } AdExactWindowInfo;
+AdResult ad_list_windows_exact(const struct AdAdapter *adapter, const char *app_filter,
+                               bool focused_only, struct AdExactWindowList **out);
+uint32_t ad_exact_window_list_count(const struct AdExactWindowList *list);
+const struct AdExactWindowInfo *ad_exact_window_list_get(const struct AdExactWindowList *list, uint32_t index);
+void ad_exact_window_list_free(struct AdExactWindowList *list);
 typedef enum AdScreenshotKind { AD_SCREENSHOT_KIND_SCREEN = 0, AD_SCREENSHOT_KIND_FULL_SCREEN = 2 } AdScreenshotKind;
 typedef struct AdScreenshotTarget { int32_t kind; uint64_t screen_index; } AdScreenshotTarget;
 typedef enum AdImageFormat { AD_IMAGE_FORMAT_PNG = 0, AD_IMAGE_FORMAT_JPG = 1 } AdImageFormat;
