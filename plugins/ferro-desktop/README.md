@@ -283,7 +283,13 @@ The Cua-style `click` and `set_value` tools accept an `element_token` from the l
 
 ## Visible control
 
-On macOS, use `--headed` before `click`, `focus`, `set-value` or `scroll-to`
+On macOS, keep `ferro-desktop --headed mcp` running for a continuous
+blue rim on each display, including while waiting for the next request.
+The cursor glides between targets and rests at the last target during
+idle time. Close stdin to end the session. The glow lasts at least five
+seconds. Separate CLI processes have independent indicators.
+
+For one macOS action, use `--headed` before `click`, `focus`, `set-value` or `scroll-to`
 for a visible demonstration. A blue outline and cursor halo mark the
 target for at least five seconds. The command waits for that interval.
 Web content uses the page bounds clipped to its window. A covered window
@@ -295,14 +301,14 @@ intended window and pass 1 to 32 visible references in order. For example,
 run `ferro-desktop --session tour --headed highlight "$FIRST" "$SECOND"`.
 With `--headed mcp`, call `desktop_highlight` with `ref_ids` as a string
 array. The halo visits one target per second inside one continuous border.
-Short sequences hold the last target until five seconds have elapsed.
+Short CLI sequences hold the last target until five seconds have elapsed.
 Allow extra time for accessibility resolution. Highlighting sends no
 clicks, key events or scrolls and leaves the physical pointer alone.
 
 Physical movement requires explicit consent and a host started with
 `--headed mouse-move --xy X,Y` or `--headed mcp`. The default plugin denies
 physical movement. Use `list-displays` to check global point coordinates.
-The target display glows during the move. Check the returned disposition
+Moving the mouse or pressing a button interrupts the glide. Check the returned disposition
 before continuing. Never repeat an uncertain delivery automatically.
 
 ## Disclosure controls
