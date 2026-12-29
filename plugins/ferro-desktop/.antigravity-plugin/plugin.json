@@ -1,7 +1,7 @@
 {
   "name": "ferro-desktop",
-  "version": "0.28.0",
-  "description": "Inspect and operate accessible controls on Apple Silicon Macs and Linux ARM64. Includes a CLI and local MCP server. Linux support is experimental.",
+  "version": "0.29.0",
+  "description": "Operate accessible controls on Apple Silicon Macs and Linux ARM64. Discover Windows x64 apps and windows. Includes a CLI and local MCP server. Linux and Windows support is experimental.",
   "author": "Helms AI",
   "repository": "https://github.com/Helms-AI/ferro-desktop",
   "homepage": "https://github.com/Helms-AI/ferro-desktop",
