@@ -10,6 +10,7 @@ extern "C" {
 typedef enum AdResult {
     AD_RESULT_OK = 0,
     AD_RESULT_ERR_PERM_DENIED = -1,
+    AD_RESULT_ERR_ACTION_FAILED = -4,
     AD_RESULT_ERR_ACTION_NOT_SUPPORTED = -5,
     AD_RESULT_ERR_SNAPSHOT_NOT_FOUND = -13,
     AD_RESULT_ERR_ELEMENT_NOT_FOUND = -2,
@@ -193,6 +194,99 @@ typedef enum AdRetryDisposition {
     AD_RETRY_DISPOSITION_UNKNOWN = 0, AD_RETRY_DISPOSITION_SAFE = 1, AD_RETRY_DISPOSITION_UNSAFE = 2
 } AdRetryDisposition;
 typedef struct AdDeliverySemantics { int32_t delivery, retry; } AdDeliverySemantics;
+typedef enum AdActionKind {
+    AD_ACTION_KIND_CLICK = 0,
+    AD_ACTION_KIND_DOUBLE_CLICK = 1,
+    AD_ACTION_KIND_RIGHT_CLICK = 2,
+    AD_ACTION_KIND_TRIPLE_CLICK = 3,
+    AD_ACTION_KIND_SET_VALUE = 4,
+    AD_ACTION_KIND_SET_FOCUS = 5,
+    AD_ACTION_KIND_EXPAND = 6,
+    AD_ACTION_KIND_COLLAPSE = 7,
+    AD_ACTION_KIND_SELECT = 8,
+    AD_ACTION_KIND_TOGGLE = 9,
+    AD_ACTION_KIND_CHECK = 10,
+    AD_ACTION_KIND_UNCHECK = 11,
+    AD_ACTION_KIND_SCROLL = 12,
+    AD_ACTION_KIND_SCROLL_TO = 13,
+    AD_ACTION_KIND_PRESS_KEY = 14,
+    AD_ACTION_KIND_KEY_DOWN = 15,
+    AD_ACTION_KIND_KEY_UP = 16,
+    AD_ACTION_KIND_TYPE_TEXT = 17,
+    AD_ACTION_KIND_CLEAR = 18,
+    AD_ACTION_KIND_HOVER = 19,
+    AD_ACTION_KIND_DRAG = 20
+} AdActionKind;
+typedef enum AdDirection {
+    AD_DIRECTION_UP = 0,
+    AD_DIRECTION_DOWN = 1,
+    AD_DIRECTION_LEFT = 2,
+    AD_DIRECTION_RIGHT = 3
+} AdDirection;
+typedef enum AdModifier {
+    AD_MODIFIER_META = 0,
+    AD_MODIFIER_CTRL = 1,
+    AD_MODIFIER_ALT = 2,
+    AD_MODIFIER_SHIFT = 3
+} AdModifier;
+typedef enum AdPolicyKind {
+    AD_POLICY_KIND_HEADLESS = 0,
+    AD_POLICY_KIND_FOCUS_FALLBACK = 1,
+    AD_POLICY_KIND_HEADED = 2
+} AdPolicyKind;
+#define AD_MODIFIER_CMD 0
+#define AD_ACTION_SIZE 96
+#define AD_DRAG_PARAMS_SIZE 48
+#define AD_ELEMENT_STATE_SIZE 32
+#define AD_ACTION_STEP_SIZE 32
+#define AD_ACTION_RESULT_SIZE 56
+typedef struct AdScrollParams { int32_t direction; uint32_t amount; } AdScrollParams;
+typedef struct AdPoint { double x, y; } AdPoint;
+typedef struct AdDragParams { AdPoint from, to; uint64_t duration_ms, drop_delay_ms; } AdDragParams;
+typedef struct AdKeyCombo {
+    const char *key;
+    const int32_t *modifiers;
+    uint32_t modifier_count;
+} AdKeyCombo;
+typedef struct AdAction {
+    int32_t kind;
+    const char *text;
+    AdScrollParams scroll;
+    AdKeyCombo key;
+    AdDragParams drag;
+} AdAction;
+typedef struct AdElementState {
+    const char *role;
+    char **states;
+    uint32_t state_count;
+    const char *value;
+} AdElementState;
+typedef struct AdActionStep {
+    const char *label, *outcome;
+    int32_t mechanism;
+    bool has_mechanism, verified, has_verified;
+    uint64_t _reserved;
+} AdActionStep;
+typedef struct AdActionResult {
+    const char *action, *ref_id;
+    AdElementState *post_state;
+    AdActionStep *steps;
+    uint32_t step_count;
+    const char *details_json;
+    AdDeliverySemantics disposition;
+} AdActionResult;
+size_t ad_action_size(void);
+size_t ad_drag_params_size(void);
+size_t ad_element_state_size(void);
+size_t ad_action_step_size(void);
+size_t ad_action_result_size(void);
+/* Zero-initialize action. Free each non-null JSON result with ad_free_string,
+ * including command failures. -1 uses 5000 ms and 0 makes a single attempt. */
+AdResult ad_execute_by_ref(const struct AdAdapter *adapter, const char *ref_id,
+                           const struct AdAction *action, int32_t policy, char **out);
+AdResult ad_execute_by_ref_timeout(const struct AdAdapter *adapter, const char *ref_id,
+                                   const struct AdAction *action, int32_t policy,
+                                   int64_t timeout_ms, char **out);
 AdResult ad_last_error_delivery_semantics(struct AdDeliverySemantics *out);
 
 #ifdef __cplusplus
