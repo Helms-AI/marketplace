@@ -102,6 +102,15 @@ physical pixel bounds and scale (effective DPI divided by 96). Origins
 can be negative. Refresh the list after a monitor or scale change.
 The command reads geometry without capturing the screen.
 
+On Linux, reveal a control with `scroll-to REF --timeout-ms 2500` or call
+`desktop_scroll_to` with `ref_id` and optional `timeout_ms`. Obtain a
+qualified reference from `snapshot` or `find`. Use the same named session
+to switch between CLI and MCP. Already visible targets return `skipped`.
+The driver uses AT-SPI without clicking, moving the pointer or requesting
+keyboard focus. If a viewport crosses the edge of a display, bring it
+fully on-screen before retrying. Check fresh bounds after scrolling.
+If delivery is uncertain, inspect the page before sending another action.
+
 On Linux X11 with RandR 1.5, use `list-displays` or call
 `desktop_list_displays` without arguments. Read `data[]` for monitor IDs,
 primary status and pixel bounds. The scale field defaults to 1. Verify
