@@ -102,6 +102,16 @@ physical pixel bounds and scale (effective DPI divided by 96). Origins
 can be negative. Refresh the list after a monitor or scale change.
 The command reads geometry without capturing the screen.
 
+On macOS, use `scroll-to REF --timeout-ms 3000` or call
+`desktop_scroll_to` with `ref_id` and optional `timeout_ms` in the same
+session as the snapshot. The preflight budget defaults to 5000 ms.
+Zero checks immediately. The embedded action is `AD_ACTION_KIND_SCROLL_TO`.
+Accessibility must already be available. Ferro uses AXScrollToVisible
+or the enclosing scroll area's accessible scrollbars and page actions.
+It checks live clipping bounds without moving the pointer or clicking.
+Look for `scroll_to_visible_verified` in `data.steps`. If verification
+fails after delivery, refresh the snapshot before deciding whether to retry.
+
 On Windows, use `scroll-to REF --timeout-ms 3000` or call
 `desktop_scroll_to` with `ref_id` and optional `timeout_ms`. Use the same
 named session as the original snapshot or search. Check `data.steps` and
