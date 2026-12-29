@@ -6,6 +6,15 @@ Install with `/plugin install ferro-desktop --marketplace Helms-AI/marketplace` 
 
 On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
 
+For a shorter Linux tree, try `snapshot --app NAME --max-depth 2 --include-bounds`.
+The window is level 0. Unnamed layout groups can share a level with their children.
+A node with `children_count` has more content. Increase the depth to inspect it.
+Use `--skeleton` to cap depth at 3, `--interactive-only` or `-i` to omit passive
+leaves and `--compact` to collapse redundant layout groups. Screen bounds may
+be absent. Check `available_actions` before acting. A collapsed group can have
+a read-only reference. For `desktop_snapshot`, pass an integer `max_depth`
+(0–50) and booleans `include_bounds`, `interactive_only`, `compact` and `skeleton`.
+
 The remaining examples apply to macOS. Run the bundled CLI from the plugin directory.
 
 ~~~sh
