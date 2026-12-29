@@ -4,7 +4,7 @@ Use native accessibility to inspect Mac applications, search accessible web page
 
 Install with `/plugin install ferro-desktop --marketplace Helms-AI/marketplace` in Claude Code, or use `codex plugin add ferro-desktop@helms-ai` after registering that marketplace in Codex.
 
-On Linux ARM64, use a logged-in desktop with AT-SPI 2, GLib and GObject. Run `./runtime/ferro-desktop help --json` to inspect the supported schemas. Search with list-apps and snapshot an exact single-window app. Only MCP can act on Linux. Use desktop_snapshot and desktop_click in the same connection. A newer snapshot replaces earlier targets.
+On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps and desktop_snapshot on a single-window app. Inspect enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
 
 The remaining examples apply to macOS. Run the bundled CLI from the plugin directory.
 
