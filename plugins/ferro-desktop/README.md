@@ -53,8 +53,17 @@ metadata under the volatile current-user registry key
 `HKCU\Software\FerroDesktopSessions`. No field contents are saved.
 References expire after 15 minutes. A complete snapshot or non-count
 search replaces the previous record for that session. Refresh on
-`STALE_REF` or `SNAPSHOT_NOT_FOUND`. Windows actions, capture and embedded
-libraries remain outstanding.
+`STALE_REF` or `SNAPSHOT_NOT_FOUND`. For a confirmed, writable text field in
+that session, use `set-value REF VALUE` or `clear REF`. The MCP equivalents
+are `desktop_set_value` with `ref_id` and `value`, and `desktop_clear` with
+`ref_id` alone. Use test data and keep secrets out of arguments. The
+provider can focus the field. No typing or clipboard fallback is used.
+
+Check `data.disposition.delivery` and verify the application outcome
+separately. A matching field value cannot confirm that the app saved
+the change. If delivery is uncertain, inspect the field before deciding
+whether another action is appropriate. Windows pointer input, keyboard
+input, screen capture and embedded libraries remain outstanding.
 
 On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
 
