@@ -13,6 +13,7 @@ Run the bundled CLI from the plugin directory.
 ./runtime/ferro-desktop version
 ./runtime/ferro-desktop permissions
 ./runtime/ferro-desktop list-windows --app "$app"
+./runtime/ferro-desktop list-surfaces --app "$app"
 ./runtime/ferro-desktop find --app "$app" --window-id "$window" --role checkbox
 ~~~
 
@@ -62,3 +63,5 @@ children. Inspect the disposition before considering another action.
 For Cua inventory queries, include `include/cua_driver_abi.h` and link the same library. Create a driver with empty options. Use `cua_driver_list_tools_json_v1` to discover the three supported read-only tools. Desktop state requires `metadata_only` set to `display` or `pointer`. Keep callback context alive until completion. Release each operation and free both callback buffers independently. The host can bind standard-mode inventory sessions with explicit lifetime and idle limits. The three session APIs are host-only. No desktop control is exposed through this library interface.
 
 Use `ferro-desktop --session demo status` or `desktop_status` on the same named session to check permissions and the latest snapshot ID and reference count. Anonymous MCP reports only the current connection's snapshot. Status does not refresh stale references. Embedded clients can call `ad_status` and release the JSON with `ad_free_string`.
+
+Call `desktop_list_surfaces` with an exact app name to inspect open menus, sheets, popovers and alerts. The IDs are observation paths. Reinspect after a UI change and use an actionable snapshot reference for controls.

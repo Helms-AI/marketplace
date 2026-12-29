@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ferro-desktop",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Inspect and operate desktop and web controls through macOS accessibility on Apple Silicon. Includes the Ferro CLI and a local MCP server.",
   "author": {
     "name": "Helms AI"
