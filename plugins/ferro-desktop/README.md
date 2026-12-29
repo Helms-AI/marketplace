@@ -103,8 +103,18 @@ Add `--count 0` to wait for absence. Use `--window TITLE` instead of
 with `app`, one of `text` and `window`, optional `timeout` and an optional
 exact `count` for text. A successful text wait replaces session references,
 even for zero matches. Use a non-null `data.ref` from the new snapshot.
-Timeout leaves the previous snapshot in place. Element, menu and event
-waits are currently macOS-only.
+Timeout leaves the previous snapshot in place. Menu and event waits
+are currently macOS-only.
+
+Use `wait --element "$REF" --predicate enabled --timeout 3000` in the
+same session to observe a control without sending input. MCP accepts
+`element`, `predicate` and `timeout`. The default predicate is `exists`.
+Use `visible` for visibility, `value` with `--value TEXT` for exact field
+contents, or `actionable` with `--action click|set-value|clear` for a
+read-only capability check. A successful probe does not guarantee later
+delivery. Windows and Linux cannot deliver `type`. Value replies omit
+contents, but the caller's command line and logs can expose the argument.
+Keep secrets out of wait requests. Refresh stale references before retrying.
 
 Refresh Linux references created before 0.35.0. A page title change
 alone no longer invalidates a reference. The process instance, window
