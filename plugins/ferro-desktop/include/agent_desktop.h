@@ -2,6 +2,7 @@
 #define FERRO_DESKTOP_DISPLAY_H
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -83,6 +84,11 @@ void ad_image_buffer_free(struct AdImageBuffer *image);
 struct AdAdapter *ad_adapter_create(void);
 struct AdAdapter *ad_adapter_create_with_session(const char *session);
 void ad_adapter_destroy(struct AdAdapter *adapter);
+/* Nonprompting preflight. Free the returned status string with ad_free_string. */
+AdResult ad_check_permissions(const struct AdAdapter *adapter);
+AdResult ad_status(const struct AdAdapter *adapter, char **out);
+size_t ad_exact_window_info_size(void);
+size_t ad_display_info_size(void);
 AdResult ad_version(char **out);
 void ad_free_string(char *value);
 AdResult ad_list_displays(const struct AdAdapter *adapter, struct AdDisplayList **out);
@@ -93,6 +99,21 @@ void ad_display_list_free(struct AdDisplayList *list);
 AdResult ad_last_error_code(void);
 /* The message is borrowed until the next failure on the calling thread. */
 const char *ad_last_error_message(void);
+/* Optional error fields follow the same per-thread lifetime. */
+const char *ad_last_error_suggestion(void);
+const char *ad_last_error_details(void);
+const char *ad_last_error_platform_detail(void);
+#define AD_DELIVERY_SEMANTICS_SIZE 8
+typedef enum AdDeliveryDisposition {
+    AD_DELIVERY_DISPOSITION_UNKNOWN = 0, AD_DELIVERY_DISPOSITION_NOT_DELIVERED = 1,
+    AD_DELIVERY_DISPOSITION_DELIVERY_UNCERTAIN = 2, AD_DELIVERY_DISPOSITION_DELIVERED_UNVERIFIED = 3,
+    AD_DELIVERY_DISPOSITION_DELIVERED_VERIFIED = 4
+} AdDeliveryDisposition;
+typedef enum AdRetryDisposition {
+    AD_RETRY_DISPOSITION_UNKNOWN = 0, AD_RETRY_DISPOSITION_SAFE = 1, AD_RETRY_DISPOSITION_UNSAFE = 2
+} AdRetryDisposition;
+typedef struct AdDeliverySemantics { int32_t delivery, retry; } AdDeliverySemantics;
+AdResult ad_last_error_delivery_semantics(struct AdDeliverySemantics *out);
 
 #ifdef __cplusplus
 }
