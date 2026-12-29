@@ -101,7 +101,7 @@
     {
       "name": "ferro-desktop",
       "source": "./plugins/ferro-desktop",
-      "description": "Operate accessible controls on Apple Silicon Macs and Linux ARM64. Discover Windows x64 apps and windows. Includes a CLI and local MCP server. Linux and Windows support is experimental."
+      "description": "Operate accessible controls on Apple Silicon Macs and Linux ARM64. Inspect native and browser controls on Windows x64. Includes a CLI and local MCP server. Linux and Windows support is experimental."
     }
   ]
 }
