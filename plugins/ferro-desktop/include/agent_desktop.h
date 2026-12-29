@@ -10,6 +10,8 @@ extern "C" {
 typedef enum AdResult {
     AD_RESULT_OK = 0,
     AD_RESULT_ERR_PERM_DENIED = -1,
+    AD_RESULT_ERR_ELEMENT_NOT_FOUND = -2,
+    AD_RESULT_ERR_PLATFORM_NOT_SUPPORTED = -8,
     AD_RESULT_ERR_APP_NOT_FOUND = -3,
     AD_RESULT_ERR_STALE_REF = -6,
     AD_RESULT_ERR_TIMEOUT = -9,
@@ -109,6 +111,31 @@ void ad_adapter_destroy(struct AdAdapter *adapter);
 /* Nonprompting preflight. Free the returned status string with ad_free_string. */
 AdResult ad_check_permissions(const struct AdAdapter *adapter);
 AdResult ad_status(const struct AdAdapter *adapter, char **out);
+typedef enum AdSnapshotSurface {
+    AD_SNAPSHOT_SURFACE_WINDOW = 0,
+    AD_SNAPSHOT_SURFACE_FOCUSED = 1,
+    AD_SNAPSHOT_SURFACE_MENU = 2,
+    AD_SNAPSHOT_SURFACE_MENUBAR = 3,
+    AD_SNAPSHOT_SURFACE_SHEET = 4,
+    AD_SNAPSHOT_SURFACE_POPOVER = 5,
+    AD_SNAPSHOT_SURFACE_ALERT = 6,
+    AD_SNAPSHOT_SURFACE_DESKTOP = 7,
+    AD_SNAPSHOT_SURFACE_TASKBAR = 8,
+    AD_SNAPSHOT_SURFACE_SYSTEM_TRAY = 9,
+    AD_SNAPSHOT_SURFACE_QUICK_SETTINGS = 10,
+    AD_SNAPSHOT_SURFACE_NOTIFICATION_CENTER = 11,
+    AD_SNAPSHOT_SURFACE_TOOLBAR = 12,
+    AD_SNAPSHOT_SURFACE_DOCK = 13,
+    AD_SNAPSHOT_SURFACE_SPOTLIGHT = 14,
+    AD_SNAPSHOT_SURFACE_MENU_BAR_EXTRAS = 15,
+    AD_SNAPSHOT_SURFACE_SYSTEM_TRAY_OVERFLOW = 16,
+    AD_SNAPSHOT_SURFACE_START_MENU = 17,
+    AD_SNAPSHOT_SURFACE_ACTION_CENTER = 18
+} AdSnapshotSurface;
+/* Free every non-null result with ad_free_string, including command errors.
+ * Invalid ABI arguments return no string. NULL app selects the frontmost app. */
+AdResult ad_snapshot(const struct AdAdapter *adapter, const char *app, int32_t surface,
+                     uint8_t max_depth, bool interactive_only, bool compact, char **out);
 size_t ad_exact_window_info_size(void);
 size_t ad_display_info_size(void);
 AdResult ad_version(char **out);
