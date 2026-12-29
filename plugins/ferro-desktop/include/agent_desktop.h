@@ -10,6 +10,8 @@ extern "C" {
 typedef enum AdResult {
     AD_RESULT_OK = 0,
     AD_RESULT_ERR_PERM_DENIED = -1,
+    AD_RESULT_ERR_ACTION_NOT_SUPPORTED = -5,
+    AD_RESULT_ERR_SNAPSHOT_NOT_FOUND = -13,
     AD_RESULT_ERR_ELEMENT_NOT_FOUND = -2,
     AD_RESULT_ERR_PLATFORM_NOT_SUPPORTED = -8,
     AD_RESULT_ERR_APP_NOT_FOUND = -3,
@@ -138,6 +140,35 @@ AdResult ad_snapshot(const struct AdAdapter *adapter, const char *app, int32_t s
                      uint8_t max_depth, bool interactive_only, bool compact, char **out);
 size_t ad_exact_window_info_size(void);
 size_t ad_display_info_size(void);
+
+#define AD_WAIT_ARGS_SIZE 104
+#define AD_WAIT_MODE_SIZE 48
+#define AD_WAIT_PREDICATE_SIZE 40
+#define AD_WAIT_SCOPE_SIZE 16
+#define AD_WAIT_SURFACE_MODES_SIZE 3
+typedef struct AdOptionalU64 { uint64_t value; bool present; } AdOptionalU64;
+typedef struct AdOptionalUsize { size_t value; bool present; } AdOptionalUsize;
+typedef struct AdWaitSurfaceModes { bool menu, menu_closed, notification; } AdWaitSurfaceModes;
+typedef struct AdWaitMode {
+    AdOptionalU64 pause;
+    const char *element, *window, *text;
+    AdWaitSurfaceModes surfaces;
+} AdWaitMode;
+typedef struct AdWaitPredicate {
+    const char *predicate, *value, *action;
+    AdOptionalUsize count;
+} AdWaitPredicate;
+typedef struct AdWaitScope { uint64_t timeout_ms; const char *app; } AdWaitScope;
+typedef struct AdWaitArgs {
+    AdWaitMode mode;
+    AdWaitPredicate predicate;
+    AdWaitScope scope;
+} AdWaitArgs;
+size_t ad_wait_args_size(void);
+/* Zero-initialize args. Set timeout_ms explicitly for condition waits.
+ * Release any non-null output, even on command failure, with ad_free_string.
+ * Notification waits are not available on this provider. */
+AdResult ad_wait(const struct AdAdapter *adapter, const struct AdWaitArgs *args, char **out);
 AdResult ad_version(char **out);
 void ad_free_string(char *value);
 AdResult ad_list_displays(const struct AdAdapter *adapter, struct AdDisplayList **out);
