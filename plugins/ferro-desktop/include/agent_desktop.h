@@ -11,6 +11,9 @@ typedef enum AdResult {
     AD_RESULT_OK = 0,
     AD_RESULT_ERR_PERM_DENIED = -1,
     AD_RESULT_ERR_APP_NOT_FOUND = -3,
+    AD_RESULT_ERR_STALE_REF = -6,
+    AD_RESULT_ERR_TIMEOUT = -9,
+    AD_RESULT_ERR_AMBIGUOUS_TARGET = -15,
     AD_RESULT_ERR_WINDOW_NOT_FOUND = -7,
     AD_RESULT_ERR_INVALID_ARGS = -10,
     AD_RESULT_ERR_INTERNAL = -12,
@@ -34,6 +37,25 @@ AdResult ad_list_apps(const struct AdAdapter *adapter, struct AdAppList **out);
 uint32_t ad_app_list_count(const struct AdAppList *list);
 const struct AdAppInfo *ad_app_list_get(const struct AdAppList *list, uint32_t index);
 void ad_app_list_free(struct AdAppList *list);
+#define AD_EXACT_SURFACE_INFO_VERSION 2
+#define AD_EXACT_SURFACE_INFO_SIZE 48
+struct AdExactSurfaceList;
+typedef struct AdSurfaceInfo {
+    const char *kind, *title;
+    int64_t item_count;
+} AdSurfaceInfo;
+typedef struct AdExactSurfaceInfo {
+    uint32_t version, size;
+    const char *id;
+    AdSurfaceInfo surface;
+    const char *unclassified;
+} AdExactSurfaceInfo;
+size_t ad_exact_surface_info_size(void);
+AdResult ad_list_surfaces_exact(const struct AdAdapter *adapter, uint32_t pid, struct AdExactSurfaceList **out);
+uint32_t ad_exact_surface_list_count(const struct AdExactSurfaceList *list);
+/* Borrowed until list release. item_count is -1 when unspecified. */
+const struct AdExactSurfaceInfo *ad_exact_surface_list_get(const struct AdExactSurfaceList *list, uint32_t index);
+void ad_exact_surface_list_free(struct AdExactSurfaceList *list);
 struct AdDisplayList;
 typedef struct AdRect { double x, y, width, height; } AdRect;
 #define AD_DISPLAY_INFO_VERSION 1
