@@ -62,8 +62,17 @@ provider can focus the field. No typing or clipboard fallback is used.
 Check `data.disposition.delivery` and verify the application outcome
 separately. A matching field value cannot confirm that the app saved
 the change. If delivery is uncertain, inspect the field before deciding
-whether another action is appropriate. Windows pointer input, keyboard
-input, screen capture and embedded libraries remain outstanding.
+whether another action is appropriate. For a visible, enabled checkbox, inspect
+`is REF --property checked` and confirm `data.applicable`. Choose
+`check REF` or `uncheck REF` for an explicit target. Use `toggle REF`
+only when inversion is intended. MCP accepts `ref_id` on `desktop_check`,
+`desktop_uncheck` and `desktop_toggle`. Use the same session throughout.
+
+Read `data.post_state`, `data.steps` and `data.disposition`. An already
+satisfied request skips delivery. Three-state controls can produce two
+application events. Refresh state after a failure and never replay an
+uncertain toggle. Windows pointer input, keyboard input, screen capture
+and embedded libraries remain outstanding.
 
 On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
 
