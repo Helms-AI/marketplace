@@ -81,3 +81,7 @@ Check `complete` before concluding that a control is missing. If false, inspect 
 Use `desktop_wait` with `element` set to a qualified reference in the same session. Choose `exists`, `enabled`, `visible`, `actionable` or `value` as the predicate. For actionable checks specify the intended action. Value checks report character counts. Inspect `observed` before acting. For menu state set `menu` or `menu_closed` and supply the app name.
 
 Start lifecycle waits before the change. For example, use `wait --app "$APP" --event window-opened --window "Export" --timeout 5000`. Check `target_unresolved` on disappearance. A timeout cannot prove that a transient event never happened.
+
+### Embedded reference actions
+
+On macOS arm64, use the bundled agent_desktop.h with libferro_desktop.dylib. Create the adapter in the snapshot session, zero-initialize AdAction and use ad_execute_by_ref_timeout with a qualified reference. Supported semantic routes include check, uncheck, toggle, expand, collapse, click, focus, set-value and clear. Headed actions and automatic focus fallback are unavailable. Inspect the delivery disposition before deciding whether to retry and release all returned JSON with ad_free_string.
