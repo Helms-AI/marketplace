@@ -58,3 +58,5 @@ use the parent group of the summary. Call `desktop_expand` or
 (default 5000, zero checks once). Repeated requests skip delivery when the
 state already matches. Refresh the snapshot before targeting newly visible
 children. Inspect the disposition before considering another action.
+
+For Cua inventory queries, include `include/cua_driver_abi.h` and link the same library. Create a driver with empty options. Use `cua_driver_list_tools_json_v1` to discover the three supported read-only tools. Desktop state requires `metadata_only` set to `display` or `pointer`. Keep callback context alive until completion. Release each operation and free both callback buffers independently. This subset does not implement trusted sessions or desktop control.
