@@ -237,11 +237,21 @@ The Cua-style `click` and `set_value` tools accept an `element_token` from the l
 
 ## Visible control
 
-On macOS, accessibility actions briefly outline the target window and mark
-the control with a cursor halo. Web content uses the accessible page area
-clipped to its window. A covered window stays behind other apps. Read-only
-queries leave the screen alone. Feedback is per action and requires visible
-bounds and a main-thread AppKit host.
+On macOS, use `--headed` before `click`, `focus`, `set-value` or `scroll-to`
+for a visible demonstration. A blue outline and cursor halo mark the
+target for at least five seconds. The command waits for that interval.
+Web content uses the page bounds clipped to its window. A covered window
+stays behind other apps. Feedback requires visible bounds and a main-thread
+AppKit host. Background actions keep their short indicator.
+
+To point out controls without opening them, take one snapshot of the
+intended window and pass 1 to 32 visible references in order. For example,
+run `ferro-desktop --session tour --headed highlight "$FIRST" "$SECOND"`.
+With `--headed mcp`, call `desktop_highlight` with `ref_ids` as a string
+array. The halo visits one target per second inside one continuous border.
+Short sequences hold the last target until five seconds have elapsed.
+Allow extra time for accessibility resolution. Highlighting sends no
+clicks, key events or scrolls and leaves the physical pointer alone.
 
 Physical movement requires explicit consent and a host started with
 `--headed mouse-move --xy X,Y` or `--headed mcp`. The default plugin denies
