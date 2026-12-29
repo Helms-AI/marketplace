@@ -182,6 +182,10 @@ before claiming a close or exit. It means the app was already absent.
 A rename alone does not open or close a window. For `window-closed`,
 the title filter and reported title use the first observation of that
 window during the wait, including windows that appear after the wait starts.
+Event waits retry temporary read failures within the original deadline.
+A failed read cannot establish a baseline or prove a dismissal. Check
+`error.details.last_error` on timeout for the last transient failure.
+Permission denials and explicit retry refusals stop the wait. No action is replayed.
 Polling may miss brief transitions. A timeout cannot prove nothing happened.
 
 Use `wait --element "$REF" --predicate enabled --timeout 3000` in the
