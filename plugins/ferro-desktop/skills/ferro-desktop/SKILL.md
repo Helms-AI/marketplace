@@ -95,7 +95,7 @@ The default server denies focus changes. A tool call cannot override the
 process policy. Inspect `data.steps` for verified focus. Windows physical
 pointer input, typing, screen capture and embedded libraries remain open.
 
-On Linux ARM64, use AT-SPI 2, GLib, GObject, libX11 and libXrandr in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection. The remaining instructions apply to macOS.
+On Linux ARM64, use AT-SPI 2, GLib, GObject, libX11, libXrandr, libXtst and libXext in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection. The remaining instructions apply to macOS.
 
 On Windows x64, run `list-displays` or call `desktop_list_displays`
 without arguments. Inspect `data[]` for monitor IDs, primary status,
@@ -162,6 +162,23 @@ a scroll. If the window is in the background, use `--headed scroll-to`
 or start `--headed mcp` only with permission to activate it. Refresh
 bounds after scrolling and inspect the page before retrying an uncertain
 delivery.
+
+On Linux X11, prefer `scroll-to` to reveal a specific control through AT-SPI.
+For physical wheel input, confirm that the intended viewport is active,
+uncovered and advertises `Scroll`. Use the same session to find a
+`scrollarea` and run `--headed scroll REF --direction down --amount 3`.
+For MCP, start `--headed mcp` and call `desktop_scroll` with `ref_id`.
+The optional arguments are `direction` (up, down, left or right), `amount`
+(1 to 1000 notches) and `timeout_ms` (default 5000).
+
+This moves the system pointer to the center and can change focus. Only
+enable headed input with permission. XTEST and Shape 1.1 with 24-bit color
+are required. The blue pointer halo and screen border remain for at least
+five seconds. Allow time for that feedback in addition to the input budget.
+A successful delivery is unverified. Inspect the viewport before continuing.
+If interrupted, check `error.details.physical_delivery_started` and
+`delivered_clicks`. Do not replay a partially delivered request.
+Wayland sessions do not offer this physical route.
 
 On Linux, reveal a control with `scroll-to REF --timeout-ms 2500` or call
 `desktop_scroll_to` with `ref_id` and optional `timeout_ms`. Obtain a
