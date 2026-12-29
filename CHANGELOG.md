@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.55.0] - 2026-12-29
+
+### Added
+
+- deploy ferro-desktop 0.41.0 (af60741)
+  Vendors ferro-desktop 0.41.0 (was 0.40.0) from Helms-AI/ferro-desktop@3555f31, built, tested and strict-validated by Helms-AI/ferro-desktop CI (https://github.com/Helms-AI/ferro-desktop/actions/runs/52514455021).
+
 ## [2.54.0] - 2026-12-29
 
 ### Added
