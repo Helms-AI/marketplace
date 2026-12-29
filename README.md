@@ -69,7 +69,6 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 | [agent-bus](plugins/agent-bus/) | Connect agents through a local or shared message broker. |
 | [agentflow](plugins/agentflow/) | Connect Claude Code to Agentflow for ticket context, commits, pull requests and reviews. |
 | [crew](plugins/crew/) | Assign role-specific skills to agents based on project context. |
-| [ferro-desktop](plugins/ferro-desktop/) | Inspect Mac apps and web controls through accessibility with the bundled CLI and MCP server on Apple Silicon. |
 | [harness-coordinator](plugins/harness-coordinator/) | Track local coding sessions, review requests for input and coordinate agents. |
 | [harness-detection](plugins/harness-detection/) | Discover coding clients and track changes in a local registry. |
 | [harness-router](plugins/harness-router/) | Route models by workspace and supervise coding sessions. |
@@ -83,6 +82,8 @@ Each plugin directory contains its client manifests and setup instructions. Clie
 | [plugin-forge](plugins/plugin-forge/) | Scaffold plugins, build their websites and automate releases. |
 | [rulebook](plugins/rulebook/) | Manage shared agent rules and policies across clients. |
 | [sculta-3d-modeling](plugins/sculta-3d-modeling/) | Model 3D parts in Sculta, inspect geometry and export meshes or Blender scenes. |
+
+> **Ferro ecosystem plugins** (including `ferro-desktop`) have moved to [Helms-AI/ferro-marketplace](https://github.com/Helms-AI/ferro-marketplace) (`@ferro`).
 
 ## Publish a plugin
 

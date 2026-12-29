@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "ferro-desktop": {
-      "type": "stdio",
-      "command": "./runtime/ferro-desktop-windows-x86_64.exe",
-      "args": ["mcp"]
-    }
-  }
-}
