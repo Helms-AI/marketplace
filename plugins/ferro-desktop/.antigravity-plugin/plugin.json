@@ -1,6 +1,6 @@
 {
   "name": "ferro-desktop",
-  "version": "0.48.0",
+  "version": "0.49.0",
   "description": "Operate accessible controls on Apple Silicon Macs and Linux ARM64. Inspect native and browser controls on Windows x64. Includes a CLI and local MCP server. Linux and Windows support is experimental.",
   "author": "Helms AI",
   "repository": "https://github.com/Helms-AI/ferro-desktop",
