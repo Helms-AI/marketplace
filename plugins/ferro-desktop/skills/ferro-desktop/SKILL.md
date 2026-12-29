@@ -103,6 +103,18 @@ physical pixel bounds and scale (effective DPI divided by 96). Origins
 can be negative. Refresh the list after a monitor or scale change.
 The command reads geometry without capturing the screen.
 
+On Windows, use `scroll-to REF --timeout-ms 3000` or call
+`desktop_scroll_to` with `ref_id` and optional `timeout_ms`. Use the same
+named session as the original snapshot or search. Check `data.steps` and
+`data.disposition`. The driver prefers UI Automation ScrollIntoView.
+If the control lacks that pattern, it looks for a scrolling ancestor
+in the same process and adjusts its scroll percentage. A fully visible
+target can skip that adjustment. WPF can activate the window during
+a scroll. If the window is in the background, use `--headed scroll-to`
+or start `--headed mcp` only with permission to activate it. Refresh
+bounds after scrolling and inspect the page before retrying an uncertain
+delivery.
+
 On Linux, reveal a control with `scroll-to REF --timeout-ms 2500` or call
 `desktop_scroll_to` with `ref_id` and optional `timeout_ms`. Obtain a
 qualified reference from `snapshot` or `find`. Use the same named session
