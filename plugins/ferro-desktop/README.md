@@ -73,6 +73,14 @@ satisfied request skips delivery. Three-state controls can produce two
 application events. Refresh state after a failure and never replay an
 uncertain toggle.
 
+On Windows and Linux, check `is REF --property expanded` first.
+When `data.applicable` is true, use `expand REF` or `collapse REF`.
+The MCP tools `desktop_expand` and `desktop_collapse` take `ref_id` and
+optional `timeout_ms`. The CLI accepts `--timeout-ms 500`. The default
+enablement wait is 5000 ms. Zero checks immediately. A popup can take
+focus. Read `data.post_state` and `data.disposition`. An already satisfied
+request skips delivery. Never replay a request with uncertain delivery.
+
 Use `click REF` or `desktop_click` with `ref_id` on an enabled, visible
 button or link. This requests a semantic action without moving the pointer.
 It can navigate or open a window. A successful call reports
@@ -87,6 +95,11 @@ process policy. Inspect `data.steps` for verified focus. Windows physical
 pointer input, typing, screen capture and embedded libraries remain open.
 
 On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
+
+Refresh Linux references created before 0.35.0. A page title change
+alone no longer invalidates a reference. The process instance, window
+and target accessibility paths, position in the reference list, role
+and name must still match. Take a new snapshot after navigation.
 
 To inspect a Linux reference after layout changes, run `get REF --property bounds`.
 Use the screen rectangle only when `data.live` is true. Read current flags with
