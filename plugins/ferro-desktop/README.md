@@ -30,9 +30,31 @@ Set `$windowId` to the verified ID before running these examples. UI Automation
 reads accessible controls in one window. Inspect `data.complete` and increase
 the depth if the tree stops before the page. Prefer role and name together
 when a link and its text have the same name. Use `--count` to disambiguate
-matches. Searching can read non-password field contents. Reference IDs are
-local to the observation. Windows actions, capture and embedded libraries
-remain outstanding.
+matches. Searching can read non-password field contents.
+
+Use the same session for CLI and MCP reads. For example, after checking
+the window ID, read the live rectangle of the review link.
+
+~~~powershell
+$reply = & $driver --session review find --app msedge.exe --window-id $windowId --role link --name "Open receipt" --exact --first | ConvertFrom-Json
+if ($reply.ok -and $reply.data.match.ref_id) {
+    $target = $reply.data.match.ref_id
+    & $driver --session review get $target --property bounds
+    & $driver --session review is $target --property enabled
+}
+~~~
+
+Pass `--session review mcp` to the server for interoperability, or set
+`FERRO_DESKTOP_SESSION`. Use `desktop_get` and `desktop_is` with `ref_id` and
+`property`. Check `data.live` for bounds and `data.applicable` for states.
+An unnamed server keeps its own references in memory. The CLI default
+and named sessions save identity digests and window, process and snapshot
+metadata under the volatile current-user registry key
+`HKCU\Software\FerroDesktopSessions`. No field contents are saved.
+References expire after 15 minutes. A complete snapshot or non-count
+search replaces the previous record for that session. Refresh on
+`STALE_REF` or `SNAPSHOT_NOT_FOUND`. Windows actions, capture and embedded
+libraries remain outstanding.
 
 On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
 
