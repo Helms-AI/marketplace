@@ -65,3 +65,7 @@ For Cua inventory queries, include `include/cua_driver_abi.h` and link the same 
 Use `ferro-desktop --session demo status` or `desktop_status` on the same named session to check permissions and the latest snapshot ID and reference count. Anonymous MCP reports only the current connection's snapshot. Status does not refresh stale references. Embedded clients can call `ad_status` and release the JSON with `ad_free_string`.
 
 Call `desktop_list_surfaces` with an exact app name to inspect open menus, sheets, popovers and alerts. The IDs are observation paths. Reinspect after a UI change and use an actionable snapshot reference for controls.
+
+### Large accessibility trees
+
+Use `desktop_snapshot` with `skeleton: true` and `interactive_only: true` to find controls and truncated branches. Expand a branch by passing its `ref_id` as `root` on the same connection. Check `available_actions` before acting. For CLI use `snapshot --app "$APP" --skeleton -i` followed by `snapshot --root "$REF"` in the same session. Add `--compact` or MCP `compact: true` to flatten empty wrappers without geometry.

@@ -16,3 +16,7 @@ For CLI discovery use `ferro-desktop help COMMAND --json` or `ferro-desktop help
 The packaged executable is runtime/ferro-desktop relative to the plugin root. Run it with version or permissions for a CLI preflight. Use a shared named session only when a trusted workflow explicitly needs references across clients. The README covers usage and limitations.
 
 When using Cua-style tools, pass element_token and ui_tree_revision from the latest get_window_state read to click or set_value. Keep the same session label and verify the target URL or field first. Wait for known accessible text when a page is loading. After a refusal, refresh the tree and check the intended target again. Never use a pixel fallback automatically.
+
+### Large accessibility trees
+
+Use `desktop_snapshot` with `skeleton: true` and `interactive_only: true` to find controls and truncated branches. Expand a branch by passing its `ref_id` as `root` on the same connection. Check `available_actions` before acting. For CLI use `snapshot --app "$APP" --skeleton -i` followed by `snapshot --root "$REF"` in the same session. Add `--compact` or MCP `compact: true` to flatten empty wrappers without geometry.
