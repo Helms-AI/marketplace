@@ -121,6 +121,19 @@ It checks live clipping bounds without moving the pointer or clicking.
 Look for `scroll_to_visible_verified` in `data.steps`. If verification
 fails after delivery, refresh the snapshot before deciding whether to retry.
 
+On Windows, choose the viewport whose snapshot advertises `Scroll`. Run
+`scroll REF --direction down --amount 3` or call `desktop_scroll` with
+`ref_id` in the same session. Directions are up, down, left and right.
+Each unit is a small UI Automation step. The defaults are down, three steps
+and a 5000 ms timeout. Use 1 to 1000 steps and set `--timeout-ms` or
+`timeout_ms` to bound new attempts. A native call in progress can finish later.
+
+A background WPF viewport can take focus. Use `--headed` before the command
+or `mcp` only when activation is allowed. Check `data.steps[0].verified` for
+a changed scroll percentage or bounds. At an edge, delivery may have no
+visible effect. On partial delivery check `error.details.completed_steps`
+and refresh the viewport before deciding whether to continue.
+
 On Windows, use `scroll-to REF --timeout-ms 3000` or call
 `desktop_scroll_to` with `ref_id` and optional `timeout_ms`. Use the same
 named session as the original snapshot or search. Check `data.steps` and
