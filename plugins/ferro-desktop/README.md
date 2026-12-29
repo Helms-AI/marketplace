@@ -96,6 +96,13 @@ pointer input, typing, screen capture and embedded libraries remain open.
 
 On Linux ARM64, use AT-SPI 2, GLib and GObject in the logged-in desktop. Check desktop_version and tools/list or run `./runtime/ferro-desktop help --json`. Use desktop_list_apps then desktop_list_windows. Check the PID and title, and pass the selected id as window_id to desktop_snapshot or desktop_find. If a window closes, discover its replacement before retrying. Use desktop_find to search by role, name or text. Confirm the ancestor path before acting. Count-only queries preserve existing references. Other complete searches replace them and can include editable values. In Firefox ESR check the window title and locate the intended webarea before acting. Choose links or buttons that advertise Click. Use desktop_check or desktop_uncheck for a specific checkbox state. Only use desktop_toggle to invert it once. Never replay an uncertain action. Inspect checked, enabled and editable states with desktop_is. Pass a current reference to desktop_click, desktop_set_value or desktop_clear. Verify the outcome before continuing. Use desktop_get for authorized reads. Never automatically repeat an uncertain action. Focus changes require explicit authorization and --headed. CLI and MCP share the latest complete snapshot for 15 minutes with --session NAME. Anonymous MCP references stay on one connection.
 
+On Windows and Linux, run `list-surfaces [--app NAME]` or call
+`desktop_list_surfaces` with an optional `app`. Omit it for the focused app.
+Check the PID before acting. A sheet can share its window ID. Windows also
+reports focus, and Linux associates open menus with the owning window.
+Treat `unclassified` as unknown. Listing preserves existing references.
+Refresh the snapshot after navigation before choosing a new target.
+
 On Windows and Linux, use `wait 200` for a fixed delay or
 `wait --app NAME --text Ready --timeout 5000` to poll accessible content.
 Add `--count 0` to wait for absence. Use `--window TITLE` instead of
