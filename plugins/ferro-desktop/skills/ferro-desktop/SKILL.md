@@ -196,6 +196,9 @@ Other shared events are `app-launched`, `app-terminated`, `window-opened`,
 and `timeout` to `desktop_wait`. Window and focus events also accept
 `window_id` and an exact `window` title. Check `data.target_unresolved`
 before claiming a close or exit. It means the app was already absent.
+A rename alone does not open or close a window. For `window-closed`,
+the title filter and reported title use the first observation of that
+window during the wait, including windows that appear after the wait starts.
 Polling may miss brief transitions. A timeout cannot prove nothing happened.
 
 Use `wait --element "$REF" --predicate enabled --timeout 3000` in the
