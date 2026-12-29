@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Helms AI plugins for agent coordination, routing, MCP Apps, development tools, rules and website design.",
-    "version": "2.67.0"
+    "version": "2.67.1"
   },
   "plugins": [
     {
@@ -97,11 +97,6 @@
       "name": "ratchet",
       "source": "./plugins/ratchet",
       "description": "Universal cross-harness coordinator, swarm, and monotonic ratchet engine for incremental codebase migrations and architectural cleanup."
-    },
-    {
-      "name": "ferro-desktop",
-      "source": "./plugins/ferro-desktop",
-      "description": "Operate accessible controls on Apple Silicon Macs and Linux ARM64. Inspect native and browser controls on Windows x64. Includes a CLI and local MCP server. Linux and Windows support is experimental."
     }
   ]
 }

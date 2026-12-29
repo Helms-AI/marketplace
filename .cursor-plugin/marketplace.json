@@ -21,11 +21,6 @@
       "name": "sculta-3d-modeling",
       "source": "plugins/sculta-3d-modeling",
       "description": "Model 3D parts in Sculta, inspect geometry and export meshes or Blender scenes."
-    },
-    {
-      "name": "ferro-desktop",
-      "source": "plugins/ferro-desktop",
-      "description": "Use local accessibility to inspect and operate Mac apps and web forms on Apple Silicon."
     }
   ]
 }
