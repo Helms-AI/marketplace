@@ -1,6 +1,6 @@
 {
   "name": "ferro-desktop",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Inspect and operate desktop and web controls through macOS accessibility on Apple Silicon. Includes the Ferro CLI and a local MCP server.",
   "author": "Helms AI",
   "repository": "https://github.com/Helms-AI/ferro-desktop",
