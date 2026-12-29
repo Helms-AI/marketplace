@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ferro-desktop",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Operate accessible controls on Apple Silicon Macs and Linux ARM64. Inspect native and browser controls on Windows x64. Includes a CLI and local MCP server. Linux and Windows support is experimental.",
   "author": {
     "name": "Helms AI"
