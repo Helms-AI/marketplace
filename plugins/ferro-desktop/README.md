@@ -49,3 +49,12 @@ Physical movement requires explicit consent and a host started with
 physical movement. Use `list-displays` to check global point coordinates.
 The target display glows during the move. Check the returned disposition
 before continuing. Never repeat an uncertain delivery automatically.
+
+## Disclosure controls
+
+Find a reference advertising Expand or Collapse. For WebKit details elements
+use the parent group of the summary. Call `desktop_expand` or
+`desktop_collapse` with `ref_id` and an optional `timeout_ms` for enablement
+(default 5000, zero checks once). Repeated requests skip delivery when the
+state already matches. Refresh the snapshot before targeting newly visible
+children. Inspect the disposition before considering another action.
