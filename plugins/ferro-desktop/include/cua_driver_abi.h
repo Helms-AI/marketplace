@@ -51,6 +51,14 @@ CuaDriverStatus cua_driver_shutdown_v1(CuaDriverHandle *, CuaDriverCompletionV1,
     void *, CuaDriverOperation **, CuaDriverBuffer *);
 void cua_driver_operation_cancel_v1(CuaDriverOperation *);
 void cua_driver_operation_release_v1(CuaDriverOperation **);
+/* Host-only standard sessions require explicit limits at driver creation.
+ * Destroying a session revokes its binding. Public labels confer no authority. */
+typedef struct CuaDriverSessionHandle CuaDriverSessionHandle;
+CuaDriverStatus cua_driver_session_create_v1(CuaDriverHandle *, const uint8_t *, size_t,
+    CuaDriverSessionHandle **, CuaDriverBuffer *);
+void cua_driver_session_destroy_v1(CuaDriverSessionHandle **);
+CuaDriverStatus cua_driver_session_invoke_v1(CuaDriverSessionHandle *, const uint8_t *, size_t,
+    const uint8_t *, size_t, CuaDriverCompletionV1, void *, CuaDriverOperation **, CuaDriverBuffer *);
 #ifdef __cplusplus
 }
 #endif
