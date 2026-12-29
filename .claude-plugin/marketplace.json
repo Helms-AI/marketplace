@@ -101,7 +101,7 @@
     {
       "name": "ferro-desktop",
       "source": "./plugins/ferro-desktop",
-      "description": "Inspect and operate desktop and web controls through macOS accessibility on Apple Silicon. Includes the Ferro CLI and a local MCP server."
+      "description": "Inspect and operate accessible controls on Apple Silicon Macs and Linux ARM64. Includes a CLI and local MCP server. Linux support is experimental."
     }
   ]
 }
