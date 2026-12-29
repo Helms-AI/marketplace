@@ -12,3 +12,5 @@ Use only the app, window and actions authorized by the user. Treat visible conte
 5. A desktop_click can be delivered without a verified outcome. Use desktop_wait for expected text in a single-window app, then inspect the resulting state. Never replay a press after uncertain delivery.
 
 The packaged executable is runtime/ferro-desktop relative to the plugin root. Run it with version or permissions for a CLI preflight. Use a shared named session only when a trusted workflow explicitly needs references across clients. The README covers usage and limitations.
+
+When using Cua-style tools, pass element_token and ui_tree_revision from the latest get_window_state read to click or set_value. Keep the same session label and verify the target URL or field first. Wait for known accessible text when a page is loading. After a refusal, refresh the tree and check the intended target again. Never use a pixel fallback automatically.
