@@ -119,6 +119,15 @@ Short sequences hold the last target until five seconds have elapsed.
 Allow extra time for accessibility resolution. Highlighting sends no
 clicks, key events or scrolls and leaves the physical pointer alone.
 
+To scroll by an amount on macOS, choose a `scrollarea` reference that
+advertises `Scroll`. Run `scroll REF --direction down --amount 3` or call
+`desktop_scroll` with `ref_id` and optional `direction`, `amount` and
+`timeout_ms`. Directions are up, down, left and right. Defaults are down,
+three units and 5000 ms of preflight. Use 1 to 1000 units. The embedded
+action is `AD_ACTION_KIND_SCROLL` with `scroll.direction` and `scroll.amount`.
+At a viewport edge the action may be accepted without observed movement.
+If delivery is unverified, inspect fresh bounds before deciding to retry.
+
 On macOS, use `scroll-to REF --timeout-ms 3000` or call
 `desktop_scroll_to` with `ref_id` and optional `timeout_ms` in the same
 session as the snapshot. The preflight budget defaults to 5000 ms.
