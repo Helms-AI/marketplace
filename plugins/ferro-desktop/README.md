@@ -7,11 +7,16 @@ Install with `/plugin install ferro-desktop --marketplace Helms-AI/marketplace` 
 Run the bundled CLI from the plugin directory.
 
 ~~~sh
+./runtime/ferro-desktop --help
+./runtime/ferro-desktop help find --json
+./runtime/ferro-desktop help call get_window_state --json
 ./runtime/ferro-desktop version
 ./runtime/ferro-desktop permissions
 ./runtime/ferro-desktop list-windows --app "$app"
 ./runtime/ferro-desktop find --app "$app" --window-id "$window" --role checkbox
 ~~~
+
+Use `help --all` for the expanded manual or `help --json` for the complete catalog. Each JSON entry maps CLI usage and example arguments to its MCP input schema when applicable. Replace all example targets with verified live values. Inspect possible UI changes and capture scope before running anything.
 
 For repeated labels, find a named group and pass its reference to `find --root "$section" --role link` or `snapshot --root "$section" --include-bounds`. MCP uses `root` in place of `app` and `window_id`. Named groups are read-only.
 
