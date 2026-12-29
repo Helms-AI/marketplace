@@ -103,8 +103,17 @@ Add `--count 0` to wait for absence. Use `--window TITLE` instead of
 with `app`, one of `text` and `window`, optional `timeout` and an optional
 exact `count` for text. A successful text wait replaces session references,
 even for zero matches. Use a non-null `data.ref` from the new snapshot.
-Timeout leaves the previous snapshot in place. Menu and event waits
-are currently macOS-only.
+Timeout leaves the previous snapshot in place. Menu and surface
+waits are currently macOS-only.
+
+Start an event wait before the change. For example, run
+`wait --event window-opened --app NAME --window "Export" --timeout 5000`.
+The five shared events are `app-launched`, `app-terminated`, `window-opened`,
+`window-closed` and `focus-changed`. In MCP pass `event`, optional `app`
+and `timeout` to `desktop_wait`. Window and focus events also accept
+`window_id` and an exact `window` title. Check `data.target_unresolved`
+before claiming a close or exit. It means the app was already absent.
+Polling may miss brief transitions. A timeout cannot prove nothing happened.
 
 Use `wait --element "$REF" --predicate enabled --timeout 3000` in the
 same session to observe a control without sending input. MCP accepts
