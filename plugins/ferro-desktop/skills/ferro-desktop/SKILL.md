@@ -32,3 +32,7 @@ Check `complete` before concluding that a control is missing. If false, inspect 
 Use `desktop_wait` with `element` set to a qualified reference in the same session. Choose `exists`, `enabled`, `visible`, `actionable` or `value` as the predicate. For actionable checks specify the intended action. Value checks report character counts. Inspect `observed` before acting. For menu state set `menu` or `menu_closed` and supply the app name.
 
 Start lifecycle waits before the change. For example, use `wait --app "$APP" --event window-opened --window "Export" --timeout 5000`. Check `target_unresolved` on disappearance. A timeout cannot prove that a transient event never happened.
+
+### Share references with an embedded client
+
+Use the snapshot session and its exact qualified ref_id. Prefer an explicit desired state such as check or expand. In C, choose ad_execute_by_ref_timeout with headless policy and a bounded wait. A zero budget performs one attempt. Read the result and delivery disposition even on failure. If delivery is uncertain or unverified, inspect the state before any further action. Never automatically replay an unsafe attempt.
