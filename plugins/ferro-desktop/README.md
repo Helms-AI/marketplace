@@ -35,3 +35,17 @@ Native macOS arm64 clients can include `include/agent_desktop.h` and link `runti
 For accessibility-only browsing call `get_window_state` with numeric `pid` and `window_id`, `include_screenshot: false`, no file destination and `tree_format: "both"`. The default also captures a PNG. Filter by `query` and check `truncated`. Use `ref_id` on supported controls with desktop actions. URLs, labels and field contents may be sensitive.
 
 The Cua-style `click` and `set_value` tools accept an `element_token` from the latest `get_window_state` accessibility read for the window. Pass its `ui_tree_revision` and keep the same JSON `session` label if supplied. Use `call click` or `call set_value` for these forms on the CLI. Only single background accessibility presses and editable string fields are supported. Verify each effect before continuing.
+
+## Visible control
+
+On macOS, accessibility actions briefly outline the target window and mark
+the control with a cursor halo. Web content uses the accessible page area
+clipped to its window. A covered window stays behind other apps. Read-only
+queries leave the screen alone. Feedback is per action and requires visible
+bounds and a main-thread AppKit host.
+
+Physical movement requires explicit consent and a host started with
+`--headed mouse-move --xy X,Y` or `--headed mcp`. The default plugin denies
+physical movement. Use `list-displays` to check global point coordinates.
+The target display glows during the move. Check the returned disposition
+before continuing. Never repeat an uncertain delivery automatically.
