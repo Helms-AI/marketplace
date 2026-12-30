@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.69.0] - 2026-12-30
+
+### Added
+
+- deploy northstar 0.6.0 (#287) (3f92b2d)
+  Vendors northstar 0.6.0 (was 0.5.7) from Helms-AI/northstar@dc38e68, built, tested and strict-validated by Helms-AI/northstar CI (https://github.com/Helms-AI/northstar/actions/runs/52834031013).
+
 ## [2.68.2] - 2026-12-30
 
 ### Fixed
