@@ -7,6 +7,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.68.0] - 2026-12-30
+
+### Added
+
+- deploy agent-bus 2.20.0 (c2ab3ab)
+  Vendors agent-bus 2.20.0 (was 2.17.1) from Helms-AI/agent-bus@cb3166a, built, tested and strict-validated by Helms-AI/agent-bus CI (https://github.com/Helms-AI/agent-bus/actions/runs/52776304034).
+
+### Changed
+
+- migrate ferro-desktop to Helms-AI/ferro-marketplace (#283) (f1a4fd7)
+
 ## [2.67.1] - 2026-12-29
 
 ### Fixed
