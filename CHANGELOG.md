@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.70.1] - 2026-12-30
+
+### Fixed
+
+- deploy harness-detection 0.8.1 (#289) (ede00c6)
+  Vendors harness-detection 0.8.1 (was 0.8.0) from Helms-AI/harness-detection@c4563ee, built, tested and strict-validated by Helms-AI/harness-detection CI (https://github.com/Helms-AI/harness-detection/actions/runs/52846851482).
+
 ## [2.70.0] - 2026-12-30
 
 ### Added
