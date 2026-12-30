@@ -22,6 +22,9 @@ import {
   type WikiProjectionMode,
   normalizeStep,
 } from '../lib/core/types.mts';
+import { parseIssueEdits } from '../lib/runtime/issue-edits.mts';
+import { parseSchedule } from '../lib/runtime/project-sync.mts';
+import { executeWebhookDispatches, parseWebhookDispatchEnvelope, WebhookPayloadError } from '../lib/runtime/webhook-actions.mts';
 import { NorthstarRuntimeFacade } from '../lib/runtime/github-adapter.mts';
 import { serveAgentBusExtension } from '../lib/runtime/agent-bus-extension.mts';
 import { serveMcp } from '../lib/runtime/mcp-server.mts';
@@ -53,14 +56,31 @@ function parseFlags(argv: readonly string[]): { readonly positionals: string[]; 
   return { positionals, flags };
 }
 
-function loadRegistryFile(filePath: string): RoadmapRegistry {
+function parseBooleanFlag(
+  flags: Record<string, string | boolean>,
+  name: string,
+  defaultValue: boolean,
+): boolean | null {
+  const positive = flags[name];
+  const negative = flags[`no-${name}`];
+  if (negative === true || negative === 'true') return false;
+  if (positive === undefined) return defaultValue;
+  if (positive === true || positive === 'true') return true;
+  if (positive === false || positive === 'false') return false;
+  return null;
+}
+
+function loadRegistryFile(
+  filePath: string,
+  options: { readonly deferLocalPathHygiene?: boolean | undefined } = {},
+): RoadmapRegistry {
   const abs = workspacePath(filePath);
   const raw = fs.readFileSync(abs, 'utf8');
-  checkPayload(workspaceRepo(), raw);
+  checkPayload(workspaceRepo(), raw, options);
   if (abs.endsWith('.json')) {
     const parsed = JSON.parse(raw) as RoadmapRegistryInput;
     requireIsolation(typeof parsed?.repo === 'string');
-    checkPayload(workspaceRepo(), parsed);
+    checkPayload(workspaceRepo(), parsed, options);
     return {
       schema_version: parsed.schema_version ?? 1,
       repo: parsed.repo,
@@ -72,7 +92,7 @@ function loadRegistryFile(filePath: string): RoadmapRegistry {
     };
   }
   const registry = parseRegistryMarkdown(raw);
-  checkPayload(workspaceRepo(), registry);
+  checkPayload(workspaceRepo(), registry, options);
   return registry;
 }
 
@@ -85,7 +105,7 @@ Usage:
   northstar spi-provider
   northstar spi-register
   northstar status [--repo <owner/name>] [--repo-path <dir>] [--wiki auto|off] [--project auto|none|<num>]
-  northstar init [--repo <owner/name>] [--repo-path <dir>] [--vision <text>] [--trajectory <Trajectory.md>] [--wiki auto|off] [--project auto|none|<num>] [--allow-partial] [--enable-wiki] [--open-wiki] [--dry-run] [--no-push]
+  northstar init [--repo <owner/name>] [--repo-path <dir>] [--vision <text>] [--trajectory <Trajectory.md>] [--wiki auto|off] [--project auto|none|<num>] [--allow-partial] [--enable-wiki] [--enable-discussions|--no-enable-discussions] [--protect-roadmap-branch|--no-protect-roadmap-branch] [--open-wiki] [--dry-run] [--no-push]
   northstar reconcile [--repo <owner/name>] [--repo-path <dir>] [--wiki auto|off] [--dry-run] [--no-push]
   northstar harvest [--repo <owner/name>] [--repo-path <dir>] [--limit <n>] [--wiki auto|off]
   northstar validate --file <Roadmap-Registry.md|registry.json>
@@ -93,6 +113,7 @@ Usage:
   northstar sync --file <Roadmap-Registry.md|registry.json> [--trajectory <Trajectory.md>] [--base-revision <sha>] [--wiki auto|off] [--mode full-auto|wiki-auto|review] [--project auto|none|<num>] [--allow-partial] [--dry-run] [--no-push]
   northstar swarm-statement [--repo <owner/name>] [--mode full-auto|wiki-auto|review] [--peer-mode hybrid|bus-only|cli-only] [--focus <text>] [--project <num>] [--json] [--execute] [--wiki auto|off]
   northstar webhook-route --event <github-event> --file <payload.json> [--delivery-id <uuid>]
+  northstar webhook-execute (--file <payload.json> | --stdin) [--repo <owner/name>] [--repo-path <dir>] [--wiki auto|off] [--project auto|none|<num>] [--dry-run] [--no-push]
   northstar template <trajectory|sidebar|labels> [--repo <owner/name>]
 `);
 }
@@ -173,6 +194,13 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    const enableDiscussions = parseBooleanFlag(flags, 'enable-discussions', true);
+    const protectRoadmapBranch = parseBooleanFlag(flags, 'protect-roadmap-branch', true);
+    if (enableDiscussions === null || protectRoadmapBranch === null) {
+      console.error('Error: --enable-discussions and --protect-roadmap-branch accept true/false or --no-<flag>');
+      process.exitCode = 1;
+      return;
+    }
     const trajectory =
       typeof flags.trajectory === 'string' ? fs.readFileSync(workspacePath(flags.trajectory), 'utf8') : undefined;
     const result = runtime.initRepository({
@@ -184,6 +212,8 @@ async function main(): Promise<void> {
       trajectory,
       wikiMode,
       enableWiki: Boolean(flags['enable-wiki']),
+      enableDiscussions,
+      protectRoadmapBranch,
       openWiki: Boolean(flags['open-wiki']),
       dryRun: Boolean(flags['dry-run']),
       push: !flags['no-push'],
@@ -212,6 +242,7 @@ async function main(): Promise<void> {
     const wikiMode = parseWikiMode();
     if (!wikiMode) return;
     const result = runtime.harvest({
+      projectNumber,
       repoPath: typeof flags['repo-path'] === 'string' ? path.resolve(flags['repo-path']) : process.cwd(),
       repo: typeof flags.repo === 'string' ? flags.repo : null,
       commitLimit: typeof flags.limit === 'string' ? Number.parseInt(flags.limit, 10) : 40,
@@ -228,7 +259,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    const result = await runtime.validateWithDlp(loadRegistryFile(flags.file));
+    const result = await runtime.validateWithDlp(loadRegistryFile(flags.file, { deferLocalPathHygiene: true }));
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) process.exitCode = 1;
     return;
@@ -240,7 +271,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    const rendered = runtime.core.renderWikiBundle(loadRegistryFile(flags.file), { links: 'file' });
+    const rendered = runtime.core.renderWikiBundle(loadRegistryFile(flags.file, { deferLocalPathHygiene: true }), { links: 'file' });
     if (!rendered.ok) {
       console.error(JSON.stringify(rendered, null, 2));
       process.exitCode = 1;
@@ -269,10 +300,13 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    const reg = loadRegistryFile(flags.file);
+    const reg = loadRegistryFile(flags.file, { deferLocalPathHygiene: true });
     const trajectory =
       typeof flags.trajectory === 'string' ? fs.readFileSync(workspacePath(flags.trajectory), 'utf8') : undefined;
     const result = runtime.syncAllSurfaces({
+      issueEdits: flags['issue-edits'] === undefined ? undefined : parseIssueEdits(flags['issue-edits']),
+      projectSchedule: flags['project-schedule'] === undefined ? undefined : parseSchedule(flags['project-schedule']),
+      projectStatus: flags['project-status'] === undefined ? undefined : String(flags['project-status']),
       repoPath: typeof flags['repo-path'] === 'string' ? path.resolve(flags['repo-path']) : process.cwd(),
       repo: typeof flags.repo === 'string' ? flags.repo : reg.repo,
       registry: reg,
@@ -344,6 +378,45 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (cmd === 'webhook-execute') {
+    const wikiMode = parseWikiMode();
+    if (!wikiMode) return;
+    let rawBody: string;
+    if (flags.stdin === true) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8'));
+      }
+      rawBody = Buffer.concat(chunks).toString('utf8');
+    } else if (typeof flags.file === 'string') {
+      rawBody = fs.readFileSync(workspacePath(flags.file), 'utf8');
+    } else {
+      console.error('Error: --file <payload.json> or --stdin is required');
+      process.exitCode = 1;
+      return;
+    }
+    const repoPath = typeof flags['repo-path'] === 'string' ? path.resolve(flags['repo-path']) : process.cwd();
+    const repo = workspaceRepo(repoPath, typeof flags.repo === 'string' ? flags.repo : null);
+    let rawPayload: unknown;
+    try {
+      rawPayload = JSON.parse(rawBody);
+    } catch {
+      throw new WebhookPayloadError('Invalid webhook dispatch payload: body is not valid JSON.');
+    }
+    const envelope = parseWebhookDispatchEnvelope(rawPayload);
+    const report = executeWebhookDispatches(envelope, runtime, {
+      repo,
+      repoPath,
+      wikiMode,
+      projectNumber,
+      dryRun: Boolean(flags['dry-run']),
+      push: !flags['no-push'],
+    });
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exitCode = 1;
+    return;
+  }
+
   if (cmd === 'template') {
     const kind = positionals[1];
     if (kind === 'trajectory') {
@@ -365,6 +438,11 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
+  if (err instanceof WebhookPayloadError) {
+    console.error(err.message);
+    process.exitCode = 1;
+    return;
+  }
   console.error(err instanceof Error && err.message === ISOLATION_ERROR ? ISOLATION_ERROR : 'Northstar operation failed. Check inputs and access.');
   process.exitCode = 1;
 });
