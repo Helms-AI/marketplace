@@ -12,13 +12,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { analyzeGraph } from '../core/dag.mts';
 import {
+  compareIssueLabels,
+  type LabelComparison,
   extractRoadmapIdFromBody,
   reconcileHumanPins,
   type ReconcileDiscussionInput,
   type ReconcileIssueInput,
 } from '../core/eip-orchestration.mts';
 import { RoadmapCoreFacade } from '../core/facade.mts';
-import { completionEvidence, hasCompletionInputs, resolveAutonomyPolicy } from '../core/pipeline.mts';
+import { completionEvidence, formatHygieneFindingsSummary, hasCompletionInputs, resolveAutonomyPolicy } from '../core/pipeline.mts';
 import { parseTrajectoryNorthStars, renderRegistryMarkdown } from '../core/registry-codec.mts';
 import {
   CORE_VERSION,
@@ -42,7 +44,25 @@ import {
   type WikiProjectionMode,
 } from '../core/types.mts';
 import { resolveWikiMode, RoadmapStorageService, type CanonicalLoadResult, type StorageServiceDependencies } from './roadmap-storage.mts';
-import { checkRepository, privateWikiPlanLimited, type CheckOptions, type RepositoryFeatures, type RepositoryPreflight } from './github-readiness.mts';
+import { ProjectGraph } from './project-graphql.mts';
+import { ProjectSync, parseSchedule, type Schedule } from './project-sync.mts';
+import { ensureMembership, readMembership } from './project-membership.mts';
+import { parseIssueEdits, reconcileIssues, type IssueEdit } from './issue-edits.mts';
+import { refreshIssueBody } from '../core/issue-body.mts';
+import { evidenceFor, readReleases, type HarvestedIssue } from './release-evidence.mts';
+import { readIssueFacts } from './issue-facts.mts';
+import {
+  ROADMAP_RULESET_NAME,
+  ROADMAP_RULESET_RULES,
+  checkRepository,
+  privateWikiPlanLimited,
+  probeRoadmapRuleset,
+  type CheckOptions,
+  type GitHubProbe,
+  type RepositoryFeatures,
+  type RepositoryPreflight,
+  type RoadmapRulesetStatus,
+} from './github-readiness.mts';
 import {
   NorthstarSpiClient,
   type AgentInvocationTarget,
@@ -61,11 +81,12 @@ interface ExecResult {
 function runExec(
   cmd: string,
   args: readonly string[],
-  options: { readonly cwd?: string | undefined; readonly allowFail?: boolean | undefined } = {},
+  options: { readonly cwd?: string | undefined; readonly allowFail?: boolean | undefined; readonly input?: string } = {},
 ): ExecResult {
   try {
     const stdout = execFileSync(cmd, [...args], {
       cwd: options.cwd,
+      input: options.input,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
       maxBuffer: 16 * 1024 * 1024,
@@ -85,6 +106,52 @@ function runExec(
     }
     throw new Error(`${cmd} ${args.slice(0, 3).join(' ')} failed: ${stderr}`);
   }
+}
+
+function unchangedBody(repo: string, number: number, body: string, probe: GitHubProbe): boolean {
+  const result = probe(['issue', 'view', String(number), '--repo', repo, '--json', 'number,url,body']);
+  if (!result.ok) return false;
+  try {
+    const current: unknown = JSON.parse(result.stdout);
+    return !!current && typeof current === 'object' && 'number' in current && current.number === number &&
+      'url' in current && typeof current.url === 'string' && current.url.toLowerCase() === `https://github.com/${repo.toLowerCase()}/issues/${number}` &&
+      'body' in current && current.body === body;
+  } catch { return false; }
+}
+
+interface IssueSnapshot extends ReconcileIssueInput {
+  readonly labels: readonly { readonly name: string }[];
+  readonly title?: string;
+  readonly url?: string;
+}
+
+function validIssue(value: unknown): value is IssueSnapshot {
+  return typeof value === 'object' && value !== null &&
+    'number' in value && typeof value.number === 'number' && Number.isSafeInteger(value.number) && value.number > 0 &&
+    'state' in value && (value.state === 'OPEN' || value.state === 'CLOSED') &&
+    'body' in value && (typeof value.body === 'string' || value.body === null) &&
+    'labels' in value && Array.isArray(value.labels) && value.labels.every((label: unknown) =>
+      typeof label === 'object' && label !== null && 'name' in label && typeof label.name === 'string');
+}
+
+// Emit one compact JSON array per page. Never treat a failed page as an empty issue list.
+function readIssues(repo: string, cwd?: string): IssueSnapshot[] | null {
+  const result = runExec('gh', ['api', `repos/${repo}/issues?state=all&per_page=100`, '--paginate', '--jq',
+    '[.[] | select(.pull_request == null) | {number,title,body,state:(.state|ascii_upcase),labels:(.labels | map({name})),' +
+    'url:.html_url,updatedAt:.updated_at} + (if has("milestone") then {milestone:(if .milestone == null then null else {title:.milestone.title} end)} else {} end)] | @json',
+  ], { cwd, allowFail: true });
+  if (!result.ok || !result.stdout) return null;
+  const issues: IssueSnapshot[] = [];
+  try {
+    for (const line of result.stdout.split('\n')) {
+      const page: unknown = JSON.parse(line);
+      if (!Array.isArray(page) || !page.every(validIssue)) return null;
+      issues.push(...page);
+    }
+  } catch {
+    return null;
+  }
+  return issues;
 }
 
 export interface BinaryProbe {
@@ -447,6 +514,123 @@ function bootstrapLabels({ repo, dryRun = false }: { readonly repo: string; read
   return { ok: actions.every((a) => a.action !== 'label-error'), actions };
 }
 
+export interface EnableDiscussionsResult {
+  readonly ok: boolean;
+  readonly enabled: boolean;
+  readonly alreadyEnabled?: boolean | undefined;
+  readonly wouldEnable?: boolean | undefined;
+  readonly skipped?: boolean | undefined;
+  readonly warning?: string | undefined;
+  readonly error?: string | undefined;
+}
+
+export type RoadmapRulesetAction = 'created' | 'present' | 'would-create' | 'skipped' | 'warning';
+
+export interface RoadmapRulesetResult {
+  readonly ok: boolean;
+  readonly action: RoadmapRulesetAction;
+  readonly state: RoadmapRulesetStatus['state'] | 'skipped';
+  readonly name: string;
+  readonly ref: string;
+  readonly id: number | null;
+  readonly enforcement: string | null;
+  readonly rules: readonly string[];
+  readonly requiresPullRequest: boolean;
+  readonly warning?: string | undefined;
+  readonly error?: string | undefined;
+}
+
+function sanitizeGitHubError(stderr: string): string {
+  return stderr.trim().slice(0, 220);
+}
+
+function ensureDiscussionsEnabled(repo: DetectedRepoOk, cwd?: string): EnableDiscussionsResult {
+  if (repo.hasDiscussionsEnabled) {
+    return { ok: true, enabled: true, alreadyEnabled: true };
+  }
+  const res = runExec('gh', ['api', '-X', 'PATCH', `repos/${repo.repo}`, '-F', 'has_discussions=true', '--jq', '.has_discussions'], {
+    cwd,
+    allowFail: true,
+  });
+  if (res.ok && res.stdout === 'true') {
+    return { ok: true, enabled: true };
+  }
+  const error = res.ok
+    ? `GitHub API did not confirm Discussions enablement on ${repo.repo}.`
+    : sanitizeGitHubError(res.stderr || `Unable to enable Discussions on ${repo.repo}.`);
+  return {
+    ok: false,
+    enabled: false,
+    warning: `Could not auto-enable GitHub Discussions on ${repo.repo} (requires Administration: write). Enable it in Settings -> General -> Features.`,
+    error,
+  };
+}
+
+function ensureRoadmapBranchProtection(repo: DetectedRepoOk, cwd?: string): RoadmapRulesetResult {
+  const probe: GitHubProbe = (args) => runExec('gh', args, { cwd, allowFail: true });
+  const current = probeRoadmapRuleset(repo, probe);
+  if (current.state === 'protected') {
+    return { ...current, ok: true, action: 'present' };
+  }
+  if (current.state === 'drifted') {
+    return {
+      ...current,
+      ok: false,
+      action: 'warning',
+      warning: current.message ?? `Existing ${ROADMAP_RULESET_NAME} ruleset differs from the expected lightweight rule.`,
+    };
+  }
+  if (current.state === 'unavailable') {
+    return {
+      ...current,
+      ok: false,
+      action: 'warning',
+      warning: current.message ?? `Could not check or create ${ROADMAP_RULESET_NAME} ruleset (requires Administration: write and a supported GitHub plan).`,
+    };
+  }
+  const payload = {
+    name: ROADMAP_RULESET_NAME,
+    target: 'branch',
+    enforcement: 'active',
+    conditions: { ref_name: { include: [DEFAULT_ROADMAP_REF], exclude: [] } },
+    rules: ROADMAP_RULESET_RULES.map((type) => ({ type })),
+  };
+  const createRes = runExec('gh', ['api', '-X', 'POST', `repos/${repo.repo}/rulesets`, '--input', '-'], {
+    cwd,
+    allowFail: true,
+    input: JSON.stringify(payload),
+  });
+  if (!createRes.ok) {
+    const error = sanitizeGitHubError(createRes.stderr || `Unable to create ${ROADMAP_RULESET_NAME} ruleset.`);
+    return {
+      ...current,
+      state: 'unavailable',
+      ok: false,
+      action: 'warning',
+      warning: `Could not create ${ROADMAP_RULESET_NAME} branch ruleset on ${repo.repo} (requires Administration: write and a supported GitHub plan).`,
+      error,
+    };
+  }
+  let createdId: number | null = null;
+  try {
+    const parsed = JSON.parse(createRes.stdout) as { readonly id?: unknown };
+    if (typeof parsed.id === 'number' && Number.isSafeInteger(parsed.id) && parsed.id > 0) createdId = parsed.id;
+  } catch {
+    createdId = null;
+  }
+  return {
+    ok: true,
+    action: 'created',
+    state: 'protected',
+    name: ROADMAP_RULESET_NAME,
+    ref: DEFAULT_ROADMAP_REF,
+    id: createdId,
+    enforcement: 'active',
+    rules: [...ROADMAP_RULESET_RULES],
+    requiresPullRequest: false,
+  };
+}
+
 export interface RuntimeStatusResult {
   readonly preflight?: RepositoryPreflight;
   readonly ok: boolean;
@@ -454,6 +638,7 @@ export interface RuntimeStatusResult {
   readonly defaultAutonomyMode: AutonomyMode;
   readonly environment: EnvironmentDetectionResult;
   readonly repo: DetectedRepo;
+  readonly ruleset?: RoadmapRulesetStatus | undefined;
   readonly storage?: unknown;
   readonly wiki?: {
     readonly initialized: boolean;
@@ -509,6 +694,7 @@ function verifiedCompletion(repo: string, step: RoadmapStep, cwd: string): boole
 
 /** GoF Runtime Facade wrapping RoadmapCoreFacade + RoadmapStorageService + SPI & GitHub Channel Adapters. */
 export class NorthstarRuntimeFacade {
+  private readonly projectProbe: GitHubProbe | undefined;
   readonly reviews = new ReviewSession();
   readonly core: RoadmapCoreFacade;
   readonly storage: RoadmapStorageService;
@@ -517,11 +703,13 @@ export class NorthstarRuntimeFacade {
   constructor(
     options: {
       readonly webhookSecret?: string | undefined;
+      readonly projectProbe?: GitHubProbe;
       readonly storageDeps?: StorageServiceDependencies | undefined;
       readonly spi?: NorthstarSpiClient | undefined;
       readonly spiOptions?: SpiResolutionOptions | undefined;
     } = {},
   ) {
+    this.projectProbe = options.projectProbe;
     this.core = new RoadmapCoreFacade(options);
     this.spi = options.spi ?? new NorthstarSpiClient({ workspaceRoot: process.cwd(), ...options.spiOptions });
     this.storage = new RoadmapStorageService({
@@ -557,15 +745,19 @@ export class NorthstarRuntimeFacade {
   async validateWithDlp(registry: RoadmapRegistry | RoadmapRegistryInput): Promise<RuntimeValidateResult> {
     const key = workspaceRepo();
     requireIsolation(typeof registry.repo === 'string');
-    checkPayload(key, registry);
+    checkPayload(key, registry, { deferLocalPathHygiene: true });
     const coreRes = this.core.validate(registry);
     const dlpRes = await this.spi.dlp.scanPayloadMapAsync({
       'Roadmap-Registry.md': renderRegistryMarkdown(registry),
     });
+    const hygiene: PayloadScanResult =
+      dlpRes.provider === 'builtin-regex-fallback'
+        ? { ...coreRes.hygiene, provider: dlpRes.provider }
+        : dlpRes;
     return {
-      ok: coreRes.validation.ok && dlpRes.ok,
+      ok: coreRes.validation.ok && coreRes.hygiene.ok && dlpRes.ok,
       validation: coreRes.validation,
-      hygiene: dlpRes,
+      hygiene,
       analysis: coreRes.analysis,
     };
   }
@@ -596,6 +788,7 @@ export class NorthstarRuntimeFacade {
     }
     const loaded = this.storage.probeStatus(repo, { wikiMode: options.wikiMode ?? 'auto' });
     const preflight = preflightFor(repo, options, loaded);
+    const ruleset = probeRoadmapRuleset(repo, (args) => runExec('gh', args, { cwd: repoPath, allowFail: true }));
     let scorecard: unknown[] = [];
     let counts: unknown = null;
     if (loaded.registry) {
@@ -610,6 +803,7 @@ export class NorthstarRuntimeFacade {
       defaultAutonomyMode: DEFAULT_AUTONOMY_MODE,
       environment,
       repo,
+      ruleset,
       storage: loaded.storage,
       wiki: {
         initialized: loaded.storage.wikiState === 'ready',
@@ -652,6 +846,7 @@ export class NorthstarRuntimeFacade {
   }
 
   harvest(options: {
+    readonly projectNumber?: string | null | undefined;
     readonly repoPath?: string | undefined;
     readonly repo?: string | null | undefined;
     readonly commitLimit?: number | undefined;
@@ -688,19 +883,22 @@ export class NorthstarRuntimeFacade {
     );
     const prs = prsRes.ok && prsRes.stdout ? (JSON.parse(prsRes.stdout) as unknown[]) : [];
 
-    const releasesRes = runExec(
-      'gh',
-      ['release', 'list', '--repo', info.repo, '--limit', '10', '--json', 'tagName,name,publishedAt,isLatest'],
-      { cwd: repoPath, allowFail: true },
-    );
-    const releases = releasesRes.ok && releasesRes.stdout ? (JSON.parse(releasesRes.stdout) as unknown[]) : [];
+    const releaseIndex = readReleases(info, args => runExec('gh', args, { cwd: repoPath, allowFail: true }));
+    const releases = releaseIndex?.releases ?? [];
 
-    const issuesRes = runExec(
-      'gh',
-      ['issue', 'list', '--repo', info.repo, '--state', 'all', '--limit', '100', '--json', 'number,title,state,labels,milestone,body,url,updatedAt'],
-      { cwd: repoPath, allowFail: true },
-    );
-    const issues = issuesRes.ok && issuesRes.stdout ? (JSON.parse(issuesRes.stdout) as (ReconcileIssueInput & { title?: string; url?: string })[]) : [];
+    const snapshot = readIssues(info.repo, repoPath);
+    const issues = snapshot ?? [];
+    const linked = new Map<number, string>();
+    for (const issue of issues) {
+      const id = extractRoadmapIdFromBody(issue.body ?? '');
+      if (id) linked.set(issue.number, id);
+    }
+    const issueFacts = readIssueFacts(info, linked, args => runExec('gh', args, { cwd: repoPath, allowFail: true }))
+      .map((issue): HarvestedIssue => {
+        const stepID = linked.get(issue.number);
+        if (!stepID) throw new Error(ISOLATION_ERROR);
+        return { ...issue, stepID, evidence: evidenceFor(issue, releaseIndex) };
+      });
 
     const milestonesRes = runExec('gh', ['api', `repos/${info.repo}/milestones?state=all`], { allowFail: true });
     const milestones = milestonesRes.ok && milestonesRes.stdout ? (JSON.parse(milestonesRes.stdout) as Record<string, unknown>[]) : [];
@@ -715,6 +913,23 @@ export class NorthstarRuntimeFacade {
       discussionsData.discussions as readonly ReconcileDiscussionInput[],
       this.core.bus,
     );
+    let board: ProjectSync | undefined;
+    let boardError: string | undefined;
+    if (preflight.selectedBoard) {
+      const probe = (args: readonly string[]): ExecResult => runExec('gh', args, { cwd: repoPath, allowFail: true });
+      try {
+        const graph = new ProjectGraph(preflight.selectedBoard, this.projectProbe ?? probe);
+        board = new ProjectSync(graph, info.repo, reconciled.registry.steps, []);
+        for (const step of reconciled.registry.steps) {
+          if (!step.github.issue || step.status === 'superseded') continue;
+          const membership = readMembership(info, step.github.issue, preflight.selectedBoard, probe);
+          if (!membership.ok) throw new Error(membership.error);
+          if (membership.itemId) board.harvest(step, membership.itemId);
+        }
+      } catch (error) {
+        boardError = error instanceof Error ? error.message : 'Project read failed.';
+      }
+    } else if (options.projectNumber && options.projectNumber !== 'none') boardError = 'Project unavailable.';
     const analysis = analyzeGraph(reconciled.registry);
 
     const keyDocs: Record<string, string> = {};
@@ -727,11 +942,12 @@ export class NorthstarRuntimeFacade {
       keyDocs[rel] = document.slice(0, 6000);
     }
 
-    checkPayload(info.repo, { commits, prs, issues, releases, discussions: discussionsData.discussions, keyDocs });
+    checkPayload(info.repo, { commits, prs, issues, issueFacts, releases, discussions: discussionsData.discussions, keyDocs });
     return {
       ok: loaded.ok,
       pendingImport: loaded.pendingImport === true,
-      evidenceAvailable: commitsRes.ok && prsRes.ok && releasesRes.ok && issuesRes.ok && milestonesRes.ok && discussionsData.ok &&
+      evidenceAvailable: !boardError && commitsRes.ok && prsRes.ok && releaseIndex !== undefined &&
+        issueFacts.every(issue => issue.pullRequests !== undefined) && snapshot !== null && milestonesRes.ok && discussionsData.ok &&
         registry.steps.every(step => (step.github.issue === null || issues.some(issue =>
           issue.number === step.github.issue && extractRoadmapIdFromBody(issue.body ?? '') === step.id)) &&
           (step.github.discussion === null || discussionsData.discussions.some(disc =>
@@ -759,6 +975,7 @@ export class NorthstarRuntimeFacade {
       github: {
         prs,
         releases,
+        issueFacts,
         issuesCount: issues.length,
         roadmapIssues: issues.filter(
           (i) => (i.labels ?? []).some((l) => (typeof l === 'string' ? l : l.name) === 'roadmap:step') || Boolean(extractRoadmapIdFromBody(i.body ?? '')),
@@ -776,6 +993,9 @@ export class NorthstarRuntimeFacade {
         discussionCategories: discussionsData.categories,
         discussions: discussionsData.discussions,
         projects: preflight.projects.linked,
+        projectFields: board?.fields,
+        projectWorkflows: board?.schema.workflows,
+        projectError: boardError,
       },
       keyDocs,
       error: loaded.error,
@@ -793,6 +1013,8 @@ export class NorthstarRuntimeFacade {
     readonly nonGoals?: readonly string[] | undefined;
     readonly wikiMode?: WikiProjectionMode | undefined;
     readonly enableWiki?: boolean | undefined;
+    readonly enableDiscussions?: boolean | undefined;
+    readonly protectRoadmapBranch?: boolean | undefined;
     readonly openWiki?: boolean | undefined;
     readonly dryRun?: boolean | undefined;
     readonly push?: boolean | undefined;
@@ -809,13 +1031,15 @@ export class NorthstarRuntimeFacade {
     const dryRun = Boolean(options.dryRun);
     const shouldPush = !dryRun && options.push !== false && options.pushWiki !== false;
     const wikiMode = resolveWikiMode(info, options.wikiMode);
+    const enableDiscussionsRequested = options.enableDiscussions !== false;
+    const protectRoadmapBranchRequested = options.protectRoadmapBranch !== false;
 
     if (options.wikiMode === 'off' && options.enableWiki) {
       return { ok: false as const, repo: info.repo, error: 'Cannot combine --wiki off with --enable-wiki' };
     }
 
     const wikiCheck = info.hasWikiEnabled && wikiMode !== 'off' ? this.storage.probeStatus(info, { wikiMode }) : undefined;
-    const preflight = preflightFor(info, options, wikiCheck);
+    const preflight = preflightFor(info, { ...options, enableDiscussions: enableDiscussionsRequested }, wikiCheck);
     const blocked = setupRequired(info.repo, preflight, shouldPush);
     if (blocked) return blocked;
     const bootstrapRes = this.storage.bootstrap(info, {
@@ -861,6 +1085,51 @@ export class NorthstarRuntimeFacade {
     }
 
     const labelsResult = bootstrapLabels({ repo: info.repo, dryRun: dryRun || !shouldPush });
+    const warnings: string[] = [];
+
+    let enableDiscussionsResult: EnableDiscussionsResult;
+    if (!enableDiscussionsRequested) {
+      enableDiscussionsResult = info.hasDiscussionsEnabled
+        ? { ok: true, enabled: true, alreadyEnabled: true, skipped: true }
+        : { ok: true, enabled: false, skipped: true };
+    } else if (info.hasDiscussionsEnabled) {
+      enableDiscussionsResult = { ok: true, enabled: true, alreadyEnabled: true };
+    } else if (dryRun || !shouldPush) {
+      enableDiscussionsResult = { ok: true, enabled: false, wouldEnable: true };
+    } else {
+      enableDiscussionsResult = ensureDiscussionsEnabled(info, repoPath);
+      if (enableDiscussionsResult.warning) warnings.push(enableDiscussionsResult.warning);
+    }
+
+    let rulesetResult: RoadmapRulesetResult;
+    if (!protectRoadmapBranchRequested) {
+      rulesetResult = {
+        ok: true,
+        action: 'skipped',
+        state: 'skipped',
+        name: ROADMAP_RULESET_NAME,
+        ref: DEFAULT_ROADMAP_REF,
+        id: null,
+        enforcement: null,
+        rules: [],
+        requiresPullRequest: false,
+      };
+    } else if (dryRun || !shouldPush) {
+      const probed = probeRoadmapRuleset(info, (args) => runExec('gh', args, { cwd: repoPath, allowFail: true }));
+      if (probed.state === 'protected') {
+        rulesetResult = { ...probed, ok: true, action: 'present' };
+      } else if (probed.state === 'missing') {
+        rulesetResult = { ...probed, ok: true, action: 'would-create' };
+      } else {
+        const warning = probed.message ?? `Could not inspect ${ROADMAP_RULESET_NAME} branch ruleset.`;
+        warnings.push(warning);
+        rulesetResult = { ...probed, ok: false, action: 'warning', warning };
+      }
+    } else {
+      rulesetResult = ensureRoadmapBranchProtection(info, repoPath);
+      if (rulesetResult.warning) warnings.push(rulesetResult.warning);
+    }
+
     const browserOpened =
       options.openWiki && !dryRun && bootstrapRes.storage.nextAction === 'create-first-page'
         ? openWikiInBrowser(info.repo)
@@ -873,12 +1142,15 @@ export class NorthstarRuntimeFacade {
       labels: labelsResult,
       storage: bootstrapRes.storage,
       enableWiki: bootstrapRes.enableWikiResult,
+      enableDiscussions: enableDiscussionsResult,
+      ruleset: rulesetResult,
+      warnings,
       browserOpened,
       wikiInitialized: bootstrapRes.storage.wikiState === 'ready',
       files: bootstrapRes.files,
       nextAction: bootstrapRes.storage.nextAction,
       nextStep: bootstrapRes.storage.message,
-      discussionsEnabled: info.hasDiscussionsEnabled,
+      discussionsEnabled: enableDiscussionsResult.enabled,
     };
   }
 
@@ -913,6 +1185,9 @@ export class NorthstarRuntimeFacade {
   }
 
   syncAllSurfaces(options: {
+    readonly issueEdits?: readonly IssueEdit[] | undefined;
+    readonly projectSchedule?: readonly Schedule[] | undefined;
+    readonly projectStatus?: string | undefined;
     readonly reviewId?: string | undefined;
     readonly humanStepId?: string | undefined;
     readonly allowPartial?: boolean | undefined;
@@ -944,12 +1219,17 @@ export class NorthstarRuntimeFacade {
     if (!info.ok) return info;
     try {
       requireIsolation(typeof options.registry.repo === 'string' && repositoryKey(options.registry.repo) === repositoryKey(info.repo));
-      const { repoPath: _path, ...payload } = options;
+      const { repoPath: _path, registry: registryPayload, ...payload } = options;
       checkPayload(info.repo, payload);
+      checkPayload(info.repo, registryPayload, { deferLocalPathHygiene: true });
     } catch { return { ok: false as const, error: ISOLATION_ERROR }; }
     const val = this.core.validate(options.registry);
     if (!val.ok) {
-      return { ...val, ok: false as const, error: 'Registry failed validation or hygiene check; aborting sync' };
+      const hygieneSummary = formatHygieneFindingsSummary(val.hygiene.findings);
+      const error = hygieneSummary
+        ? `Registry failed hygiene check: ${hygieneSummary}`
+        : 'Registry failed validation or hygiene check; aborting sync';
+      return { ...val, ok: false as const, error };
     }
 
     const wikiMode = resolveWikiMode(info, options.wikiMode);
@@ -1018,15 +1298,12 @@ export class NorthstarRuntimeFacade {
     }
 
     registry.last_run_at = new Date().toISOString();
-    const existingIssuesRes = runExec(
-      'gh',
-      ['issue', 'list', '--repo', info.repo, '--state', 'all', '--limit', '150', '--json', 'number,body,state'],
-      { allowFail: true },
-    );
-    if (!existingIssuesRes.ok) {
-      return { ok: false as const, repo: info.repo, preflight, error: 'Unable to verify existing issues. Issue sync stopped to avoid duplicates.' };
+    const existingIssues = readIssues(info.repo, options.repoPath);
+    if (!existingIssues) {
+      return { ok: false as const, repo: info.repo, preflight, error: 'Unable to verify existing issues and labels. Issue sync stopped to avoid duplicates.' };
     }
-    const existingIssues = existingIssuesRes.ok && existingIssuesRes.stdout ? (JSON.parse(existingIssuesRes.stdout) as Array<{ number: number; body?: string; state?: string }>) : [];
+    const labelChanges = new Map<string, LabelComparison>();
+    const issueByNumber = new Map(existingIssues.map(issue => [issue.number, issue]));
     const closedIssues = new Set(existingIssues.filter(issue => issue.state === 'CLOSED').map(issue => issue.number));
     const existingIssueByStep = new Map<string, number>();
     for (const iss of existingIssues) {
@@ -1042,6 +1319,13 @@ export class NorthstarRuntimeFacade {
             return { ok: false as const, error: 'Issue linkage changed after review. Harvest again.' };
           }
           if (step.github.issue != null && step.github.issue !== iss.number) return { ok: false as const, error: ISOLATION_ERROR };
+          const approvedBase = options.humanStepId === rid
+            ? existingSnap.registry?.steps.find(before => before.id === rid) : undefined;
+          const changes = compareIssueLabels(step, iss.labels.map(label => label.name), approvedBase);
+          if (changes.conflict) {
+            return { ok: false as const, error: `Review ${rid} before sync. Roadmap has ${changes.conflict.from}, issue #${iss.number} has ${changes.conflict.to}.` };
+          }
+          labelChanges.set(rid, changes);
           step.github.issue = iss.number;
         }
       }
@@ -1049,6 +1333,57 @@ export class NorthstarRuntimeFacade {
 
     if (registry.steps.some(step => step.github.issue != null && existingIssueByStep.get(step.id) !== step.github.issue)) {
       return { ok: false as const, error: ISOLATION_ERROR };
+    }
+    const selected = preflight.selectedBoard;
+    const probe = (args: readonly string[]): ExecResult => runExec('gh', args, { cwd: options.repoPath, allowFail: true });
+    if (options.issueEdits !== undefined) {
+      if (!existingSnap.registry || !existingSnap.revision || existingSnap.revision !== options.baseRevision ||
+          existingSnap.registryParseError || options.projectSchedule || options.projectStatus !== undefined ||
+          options.delta || options.driftNotes || options.trajectoryProposals || options.questions || options.notes || options.focus ||
+          options.reviewId || options.transport || options.trajectory !== undefined || (shouldPush && !policy.allowsExistingIssueUpdate)) {
+        return { ok: false as const, error: 'Issue-only edits require the current canonical revision and no other changes.' };
+      }
+      const steps = existingSnap.registry.steps;
+      if (steps.some(step => step.github.issue !== null && existingIssueByStep.get(step.id) !== step.github.issue)) {
+        return { ok: false as const, error: ISOLATION_ERROR };
+      }
+      try {
+        const edits = parseIssueEdits(options.issueEdits);
+        if (!this.spi.dlp.scanPayloadMap({ issueEdits: JSON.stringify(edits) }).ok) {
+          return { ok: false as const, error: 'Issue edits failed payload checks.' };
+        }
+        return reconcileIssues({ info, probe, steps, edits, apply: shouldPush,
+          patch: (number, body) => runExec('gh', ['api', '--method', 'PATCH', `repos/${info.repo}/issues/${number}`, '--input', '-'],
+            { cwd: options.repoPath, allowFail: true, input: JSON.stringify(body) }).ok });
+      } catch { return { ok: false as const, error: 'Invalid issue edits.' }; }
+    }
+    const memberships = new Map<number, string | null>();
+    let board: ProjectSync | undefined;
+    if ((!selected || !policy.allowsProjectSync) && (options.projectSchedule || options.projectStatus !== undefined)) {
+      return { ok: false as const, error: 'Choose a writable project and full sync for project changes.' };
+    }
+    if (selected && policy.allowsProjectSync) {
+      try {
+        const graph = new ProjectGraph(selected, this.projectProbe ?? probe);
+        board = new ProjectSync(graph, info.repo, registry.steps, parseSchedule(options.projectSchedule), options.projectStatus);
+        const base = new Map(existingSnap.registry?.steps.map(step => [step.id, step]));
+        for (const step of registry.steps) {
+          const number = step.github.issue;
+          if (step.status === 'superseded') continue;
+          if (number === null) {
+            if (step.status === 'ready' || step.status === 'in-progress' || (options.promoteTiers ?? DEFAULT_PROMOTE_TIERS).includes(step.tier)) {
+              board.preview(step, null);
+            } else if (board.schedule.has(step.id)) throw new Error('Scheduled step needs a linked issue.');
+            continue;
+          }
+          const membership = readMembership(info, number, selected, probe);
+          if (!membership.ok) return membership;
+          memberships.set(number, membership.itemId);
+          board.preview(step, membership.itemId, base.get(step.id));
+        }
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : 'Project verification failed.' };
+      }
     }
     if (shouldPush) {
       for (const step of registry.steps) {
@@ -1079,7 +1414,7 @@ export class NorthstarRuntimeFacade {
       }
     }
 
-    // 1. Render and commit canonical bundle to `refs/heads/northstar-roadmap` BEFORE any downstream GitHub mutations
+    // Render and validate the complete bundle before applying approved changes.
     const initialRendered = this.core.renderWikiBundle(registry, {
       links: wikiMode === 'off' ? 'file' : 'wiki',
       existingSidebar: existingSnap.pages[STANDARD_WIKI_FILES.sidebar],
@@ -1093,12 +1428,15 @@ export class NorthstarRuntimeFacade {
       notes: options.notes,
     });
     if (!initialRendered.ok) {
+      const hygieneSummary = formatHygieneFindingsSummary(initialRendered.hygiene.findings);
       return {
         ok: false as const,
         repo: info.repo,
         validation: initialRendered.validation,
         hygiene: initialRendered.hygiene,
-        error: 'Rendered bundle failed validation or secret hygiene check',
+        error: hygieneSummary
+          ? `Rendered bundle failed secret/path hygiene check: ${hygieneSummary}`
+          : 'Rendered bundle failed validation or secret hygiene check',
       };
     }
 
@@ -1110,6 +1448,21 @@ export class NorthstarRuntimeFacade {
     if (options.reviewId && (existingSnap.pendingImport || existingSnap.storage.conflicts.length ||
         runExec('git', ['rev-parse', '--verify', 'HEAD'], { cwd: options.repoPath, allowFail: true }).stdout !== registry.last_analyzed_sha)) {
       return { ok: false as const, error: 'The reviewed snapshot is stale. Review again.' };
+    }
+    // A failed replacement must leave the old canonical value available for the next comparison.
+    // Empty fields and new attachments do not need a previous value and can wait for issue creation.
+    if (board && shouldPush && registry.steps.some(step => board.replacing(step))) {
+      if (existingSnap.pendingImport || existingSnap.storage.conflicts.length) {
+        return { ok: false as const, error: 'Resolve pending roadmap changes before updating project fields.' };
+      }
+      for (const step of registry.steps) {
+        const number = step.github.issue;
+        if (!number || !board.replacing(step)) continue;
+        const item = memberships.get(number);
+        if (!item || !board.apply(step, number, item)) {
+          return { ok: false as const, error: `Check failed fields for ${step.id} before retrying.`, projectFields: board.fields };
+        }
+      }
     }
     const saveRes = this.storage.saveCanonical(info, {
       ref: DEFAULT_ROADMAP_REF,
@@ -1170,18 +1523,31 @@ export class NorthstarRuntimeFacade {
           if (res.ok) existingMilestones.push({ title: cmd.title });
         }
       } else if (cmd.kind === 'UpsertIssue') {
-        const bodyScan = this.spi.dlp.scanPayloadMap({ [`issue:${cmd.stepId}`]: cmd.body });
+        const step = registry.steps.find(s => s.id === cmd.stepId);
+        const original = cmd.issueNumber === null ? undefined : issueByNumber.get(cmd.issueNumber);
+        const previous = original?.body ?? '';
+        const body = refreshIssueBody(previous, cmd.body, step?.exit_criteria ?? []);
+        checkPayload(info.repo, body);
+        const bodyScan = this.spi.dlp.scanPayloadMap({ [`issue:${cmd.stepId}`]: body });
         if (!bodyScan.ok) {
           return { ok: false as const, error: `Secret/path leak in issue body for ${cmd.stepId}`, findings: bodyScan.findings };
         }
-        const step = registry.steps.find((s) => s.id === cmd.stepId);
         if (cmd.issueNumber !== null) {
-          if (effectiveDryRun || !shouldPush) {
+          const changes = labelChanges.get(cmd.stepId);
+          if (!changes) return { ok: false as const, error: ISOLATION_ERROR };
+          const unchanged = original?.title === cmd.title && previous === body &&
+            !changes.add.length && !changes.remove.length;
+          if (unchanged && (!cmd.closeAsCompleted || closedIssues.has(cmd.issueNumber))) {
+            issueActions.push({ action: 'unchanged-issue', id: cmd.stepId, issue: cmd.issueNumber });
+          } else if (effectiveDryRun || !shouldPush) {
             issueActions.push({ action: 'would-update-issue', id: cmd.stepId, issue: cmd.issueNumber });
           } else {
-            const editArgs = ['issue', 'edit', String(cmd.issueNumber), '--repo', info.repo, '--title', cmd.title, '--body', cmd.body];
-            for (const l of cmd.labels) editArgs.push('--add-label', l);
-            if (cmd.milestone) editArgs.push('--milestone', cmd.milestone);
+            if (!unchangedBody(info.repo, cmd.issueNumber, previous, probe)) {
+              return { ok: false as const, error: 'Issue body changed or unavailable. Harvest again before syncing ' + cmd.stepId };
+            }
+            const editArgs = ['issue', 'edit', String(cmd.issueNumber), '--repo', info.repo, '--title', cmd.title, '--body', body];
+            for (const label of changes.add) editArgs.push('--add-label', label);
+            for (const label of changes.remove) editArgs.push('--remove-label', label);
             const res = runExec('gh', editArgs, { allowFail: true });
             if (res.ok && cmd.closeAsCompleted && !closedIssues.has(cmd.issueNumber)) {
               const close = runExec('gh', ['issue', 'close', String(cmd.issueNumber), '--repo', info.repo, '--reason', 'completed'], { allowFail: true });
@@ -1251,32 +1617,22 @@ export class NorthstarRuntimeFacade {
           projectActions.push({ ...target, action: 'would-sync-project-item', issueUrl, pendingIssue: false });
           continue;
         }
-        const addRes = runExec('gh', ['project', 'item-add', cmd.projectNumber, '--owner', info.owner, '--url', issueUrl, '--format', 'json'], { allowFail: true });
-        if (!addRes.ok) {
-          projectActions.push({
-            ...target, action: 'project-sync-error', issueUrl,
-            error: `gh project item-add failed for ${cmd.stepId} on project ${cmd.projectNumber}.`,
-          });
+        if (!selected || String(selected.number) !== cmd.projectNumber) {
+          return { ok: false as const, error: ISOLATION_ERROR };
+        }
+        const attachment = ensureMembership(info, issueNumber, selected, memberships.get(issueNumber), probe);
+        if (!attachment.ok) {
+          projectActions.push({ ...target, action: 'project-sync-error', issueUrl, error: attachment.error });
           continue;
         }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(addRes.stdout);
-        } catch {
-          parsed = null;
-        }
-        if (!parsed || typeof parsed !== 'object' || !('id' in parsed) || typeof parsed.id !== 'string' || !/^\S+$/.test(parsed.id)) {
-          projectActions.push({
-            ...target, action: 'project-sync-error', issueUrl,
-            error: `gh project item-add returned no valid project item ID for ${cmd.stepId} on project ${cmd.projectNumber}.`,
-          });
-          continue;
-        }
-        if (step.github.project_item_id !== parsed.id) {
-          step.github.project_item_id = parsed.id;
+        const { itemId } = attachment;
+        if (step.github.project_item_id !== itemId) {
+          step.github.project_item_id = itemId;
           backlinksChanged = true;
         }
-        projectActions.push({ ...target, action: 'synced-project-item', issueUrl, itemId: parsed.id });
+        if (!board || !board.apply(step, issueNumber, itemId)) {
+          projectActions.push({ ...target, action: 'project-sync-error', issueUrl, error: `Check failed fields for ${cmd.stepId} before retrying.` });
+        } else projectActions.push({ ...target, action: 'synced-project-item', issueUrl, itemId });
       }
     }
 
@@ -1322,10 +1678,13 @@ export class NorthstarRuntimeFacade {
     const projectError = projectActions.find((entry) => entry.action === 'project-sync-error');
     const issueFailed = issueActions.some((entry) => entry.action === 'issue-create-error' || entry.action === 'issue-edit-error' || entry.action === 'issue-close-error');
     const discussionFailed = discussionActions.some((entry) => entry.action === 'discussion-error');
-    const error = backlinkError ?? projectError?.error
+    let error = backlinkError ?? projectError?.error
       ?? (issueFailed ? 'Failed to create, update or close a GitHub issue.' : undefined)
       ?? (discussionFailed ? 'Failed to create a GitHub discussion.' : undefined)
       ?? (!labelResult.ok ? 'Failed to sync GitHub labels.' : undefined);
+    if (!error && shouldPush && board) {
+      try { board.publish(); } catch { error = 'Project status could not be confirmed. Check the board before retrying.'; }
+    }
     const ok = error === undefined;
     this.core.bus.emit('sync:completed', { repo: info.repo, autonomyMode, ok });
 
@@ -1356,6 +1715,9 @@ export class NorthstarRuntimeFacade {
       issues: issueActions,
       discussions: discussionActions,
       projects: projectActions,
+      projectFields: board?.fields,
+      projectWorkflows: board?.schema.workflows,
+      projectStatus: board?.statusAction,
     };
   }
 }

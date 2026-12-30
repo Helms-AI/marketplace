@@ -3,7 +3,7 @@
   "service": {
     "name": "northstar",
     "toolPrefix": "northstar_",
-    "version": "0.5.7",
+    "version": "0.6.0",
     "description": "Autonomous tri-agent (Antigravity, Claude Code, Codex) roadmap and trajectory system backed by GitHub Wikis, Issues, Discussions, Milestones, Projects v2, and an event-driven EIP webhook router."
   },
   "operations": [
@@ -112,6 +112,14 @@
             "type": "boolean",
             "description": "Attempt to enable repository Wiki via GitHub API when disabled (requires Administration: write)."
           },
+          "enable_discussions": {
+            "type": "boolean",
+            "description": "Enable GitHub Discussions via GitHub API when disabled (default true). Emits a non-fatal warning if token lacks Administration: write."
+          },
+          "protect_roadmap_branch": {
+            "type": "boolean",
+            "description": "Ensure an active northstar-roadmap-protection branch ruleset blocking deletion and non-fast-forward pushes without requiring PRs (default true). Emits a non-fatal warning if permissions or plan lack rulesets."
+          },
           "dry_run": {
             "type": "boolean",
             "description": "Preview without mutating GitHub or pushing branches/wiki."
@@ -213,6 +221,10 @@
           "repo": {
             "type": "string",
             "description": "Explicit GitHub repo slug \"owner/name\" (optional; auto-detected via gh CLI)."
+          },
+          "project_number": {
+            "type": "string",
+            "description": "Use a linked GitHub Projects v2 number, auto for a single eligible project, or none to opt out."
           },
           "commit_limit": {
             "type": "number",
@@ -447,6 +459,10 @@
           },
           "registry": { "type": "object" },
           "registry_markdown": { "type": "string" },
+          "registry_path": {
+            "type": "string",
+            "description": "Path to a local Roadmap-Registry.md or registry.json file inside the checkout."
+          },
           "base_revision": {
             "type": "string",
             "description": "Expected canonical refs/heads/northstar-roadmap commit SHA for optimistic concurrency."
@@ -466,6 +482,39 @@
           },
           "promote_tiers": { "type": "array" },
           "use_discussions": { "type": "boolean" },
+          "issue_edits": {
+            "type": "array",
+            "description": "Only reconcile approved issue edits against the canonical base revision. Use dry_run to preview.",
+            "items": {
+              "type": "object",
+              "required": ["stepID", "issue", "field", "expected", "next"],
+              "additionalProperties": false,
+              "properties": {
+                "stepID": { "type": "string" },
+                "issue": { "type": "number" },
+                "field": { "type": "string", "enum": ["parent", "blockedBy", "assignees", "milestone", "type"] },
+                "relatedIssue": { "type": "number" },
+                "expected": { "type": ["string", "boolean", "array"], "description": "Current name, membership boolean or list of assignee logins." },
+                "next": { "type": ["string", "boolean", "array"], "description": "Approved name, membership boolean or list of assignee logins." }
+              }
+            }
+          },
+          "project_status": { "type": "string", "enum": ["ON_TRACK", "AT_RISK", "OFF_TRACK", "INACTIVE", "COMPLETE"] },
+          "project_schedule": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stepID"],
+              "additionalProperties": false,
+              "properties": {
+                "stepID": { "type": "string" },
+                "priority": { "type": "string" },
+                "startDate": { "type": "string" },
+                "targetDate": { "type": "string" },
+                "iteration": { "type": "string" }
+              }
+            }
+          },
           "project_number": {
             "type": "string",
             "description": "Use a linked GitHub Projects v2 number, auto for a single eligible project, or none to opt out."
