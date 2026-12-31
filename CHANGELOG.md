@@ -7,6 +7,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [2.71.0] - 2026-12-31
+
+### Added
+
+- deploy harness-spi 0.19.0 (#290) (35d19aa)
+  Verified Helms-AI/harness-spi@9484df14209094fce4de6833ffc41c30f8f3c383 from https://github.com/Helms-AI/harness-spi/actions/runs/52896219057
+
 ## [2.70.1] - 2026-12-30
 
 ### Fixed
